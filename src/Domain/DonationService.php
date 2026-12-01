@@ -302,9 +302,17 @@ class DonationService
                 $ryftPaymentSessionId
             );
 
+            $countryCode = $paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'];
+
+            if ($countryCode === null) {
+                $this->logger->warning("Null country on card for donation {$donation->getUuid()}");
+            }
+
+            $country = \is_string($countryCode) ? Country::fromAlpha2($countryCode) : null;
+
             $card = new PaymentCard(
                 CardBrand::from(strtolower($paymentSession['paymentMethod']['card']['scheme'])),
-                Country::fromAlpha2($paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'])
+                $country,
             );
         } else {
             throw new \InvalidArgumentException('Unsupported payment service provider: ' . $psp->name);

@@ -16,7 +16,7 @@ use MatchBot\Domain\RegularGivingMandate;
 use MatchBot\Domain\Salesforce18Id;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
-use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\RoutableMessageBus;
 
@@ -34,7 +34,7 @@ readonly class MandateUpsertedHandler
         private RoutableMessageBus $bus,
         private DonationRepository $donationRepository,
         private EntityManagerInterface $entityManager,
-        private Clock $clock,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -46,6 +46,8 @@ readonly class MandateUpsertedHandler
 
         $uuid = $message->uuid;
         $this->logger->info("MUH invoked for UUID: $uuid");
+
+        $this->delayIfNecessary($message->jsonSnapshot, $uuid);
 
         try {
             $sfId = $this->client->createOrUpdate($message);
@@ -160,5 +162,41 @@ readonly class MandateUpsertedHandler
         $query->setParameter('salesforceId', $salesforceId?->value);
         $query->setParameter('uuid', $uuid);
         $query->execute();
+    }
+
+    /**
+     * @param array<string, mixed> $jsonSnapshot
+     * @psalm-suppress MixedAssignment
+     */
+    private function delayIfNecessary(array $jsonSnapshot, string $mandateUUID): void
+    {
+        $requiredDelaySeconds = MandateDelayCalculator::requiredDelaySeconds($jsonSnapshot);
+        if ($requiredDelaySeconds <= 0.0) {
+            return;
+        }
+
+        $snapshotTakenAt = $jsonSnapshot[MandateUpserted::SNAPSHOT_TAKEN_AT] ?? null;
+        if (!is_string($snapshotTakenAt)) {
+            return;
+        }
+
+        try {
+            $snapshotTime = new \DateTimeImmutable($snapshotTakenAt);
+        } catch (\Throwable) {
+            return;
+        }
+
+        $elapsedSeconds = (float) $this->clock->now()->format('U.u') - (float) $snapshotTime->format('U.u');
+        $remainingSeconds = $requiredDelaySeconds - $elapsedSeconds;
+
+        if ($remainingSeconds > 0) {
+            $sleepDuration = min($requiredDelaySeconds, $remainingSeconds);
+            $this->logger->info(sprintf(
+                "MUH: Waiting %0.2fs before pushing mandate %s",
+                $sleepDuration,
+                $mandateUUID,
+            ));
+            $this->clock->sleep($sleepDuration);
+        }
     }
 }
