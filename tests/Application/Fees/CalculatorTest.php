@@ -37,6 +37,24 @@ class CalculatorTest extends TestCase
         $this->assertSame('0.41', $fees->feeVat);
     }
 
+    public function testRyftNullCountryCardGBPDonation(): void
+    {
+        $fees = Calculator::calculate(
+            'ryft',
+            CardBrand::from('visa'),
+            null,
+            '123',
+            'GBP', // Comes from Donation so input is uppercase although Stripe is lowercase internally.
+            false,
+            $this->preIncreaseDate,
+            null,
+        );
+
+        // 1.5% + 20p
+        $this->assertSame('2.05', $fees->coreFee);
+        $this->assertSame('0.41', $fees->feeVat);
+    }
+
     public function testStripeUSCardGBPDonation(): void
     {
         $fees = Calculator::calculate(
