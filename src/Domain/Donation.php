@@ -2161,7 +2161,7 @@ class Donation extends SalesforceWriteProxy
             $this->paymentCardCountry = null;
         } else {
             $this->paymentCardBrand = $paymentCard->brand;
-            $this->paymentCardCountry = $paymentCard->country->alpha2;
+            $this->paymentCardCountry = $paymentCard->country?->alpha2;
         }
 
         $this->deriveFees();

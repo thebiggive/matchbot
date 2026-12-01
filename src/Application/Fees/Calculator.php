@@ -192,7 +192,8 @@ class Calculator
     {
         if ($cardCountry === null) {
             // Default to 1.5% calculation if card country is not known yet OR remains
-            // null because the donation is settled from a Customer's cash balance.
+            // null because the donation is settled from a Customer's cash balance, or is null
+            // because in a few cases it seems Ryft doens't tell us the country code (see MAT-505)
             return true;
         }
 
