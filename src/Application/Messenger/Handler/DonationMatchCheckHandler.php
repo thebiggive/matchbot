@@ -117,7 +117,7 @@ class DonationMatchCheckHandler
 
     private function reportStats(DonationMatchingShouldBeChecked $message): void
     {
-        $numChecked = $this->redis->scard($this->keyForStat('checkedDonationUuids', $message));
+        $numChecked = $this->redis->sCard($this->keyForStat('checkedDonationUuids', $message));
         \assert(is_int($numChecked));
         // Redis returns even what should internally be ints from get() as numeric strings.
         $numWithMatchingAllocated = $this->redis->get($this->keyForStat('numAllocated', $message));
@@ -125,7 +125,7 @@ class DonationMatchCheckHandler
         $totalNewMatchingPence = $this->redis->get($this->keyForStat('penceAllocated', $message));
         \assert(is_numeric($totalNewMatchingPence));
         $totalNewMatching = new Number($totalNewMatchingPence)->div(num: new Number(100), scale: 2);
-        $numDistinctCampaigns = $this->redis->scard($this->keyForStat('campaignIdsWithChanges', $message));
+        $numDistinctCampaigns = $this->redis->sCard($this->keyForStat('campaignIdsWithChanges', $message));
         \assert(is_int($numDistinctCampaigns));
 
         // @todo-multi-currency This message assumes GBP for now but the actual reallocation would use
