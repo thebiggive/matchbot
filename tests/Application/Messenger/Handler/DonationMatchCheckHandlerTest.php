@@ -73,10 +73,10 @@ class DonationMatchCheckHandlerTest extends TestCase
         $redisProphecy->expire("retro-match-{$jobUuid}-penceAllocated", 604800)->shouldBeCalledOnce();
         $redisProphecy->expire("retro-match-{$jobUuid}-campaignIdsWithChanges", 604800)->shouldBeCalledOnce();
 
-        $redisProphecy->scard("retro-match-{$jobUuid}-checkedDonationUuids")->willReturn(2)->shouldBeCalledOnce();
+        $redisProphecy->sCard("retro-match-{$jobUuid}-checkedDonationUuids")->willReturn(2)->shouldBeCalledOnce();
         $redisProphecy->get("retro-match-{$jobUuid}-numAllocated")->willReturn('0')->shouldBeCalledOnce();
         $redisProphecy->get("retro-match-{$jobUuid}-penceAllocated")->willReturn('0')->shouldBeCalledOnce();
-        $redisProphecy->scard("retro-match-{$jobUuid}-campaignIdsWithChanges")->willReturn(0)->shouldBeCalledOnce();
+        $redisProphecy->sCard("retro-match-{$jobUuid}-campaignIdsWithChanges")->willReturn(0)->shouldBeCalledOnce();
 
         $redistributorProphecy = $this->prophesize(MatchFundsRedistributor::class);
         $redistributorProphecy->redistributeMatchFunds()->willReturn([0, 0])->shouldBeCalledOnce();
