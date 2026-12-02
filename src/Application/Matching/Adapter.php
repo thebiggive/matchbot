@@ -259,6 +259,18 @@ class Adapter
                 extraComment: 'releaseNewlyAllocatedFunds'
             );
         }
+
+        $this->amountsSubtractedInCurrentProcess = [];
+    }
+
+    /**
+     * Stops tracking any amounts subtracted as 'newly allocated' so that will not be released in
+     * case of any error after calling this - for use when the fundingWithdrawals have been flushed
+     * to the DB.
+     */
+    public function clearNewlyAllocatedFunds(): void
+    {
+        $this->amountsSubtractedInCurrentProcess = [];
     }
 
     /**

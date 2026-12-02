@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MatchBot\Application\Actions\Donations;
 
 use Doctrine\DBAL\Exception\ServerException as DBALServerException;
-use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use MatchBot\Application\Actions\Action;
 use MatchBot\Application\Actions\ActionError;
@@ -48,7 +48,7 @@ class Create extends Action
         private Stripe $stripe,
         private RyftClient $ryftClient,
         Settings $settings,
-        private EntityManager $em,
+        private EntityManagerInterface $em,
     ) {
         parent::__construct($logger);
         $this->enableNoReservationsMode = $settings->enableNoReservationsMode;
@@ -176,6 +176,11 @@ class Create extends Action
                 ),
             );
         } catch (CouldNotMakeStripePaymentIntent) {
+            $this->logger->error(sprintf(
+                'Donation create error making payment intent for %s on %s',
+                $pspCustomerId,
+                $donationData->projectId,
+            ));
             return $this->respond(
                 $response,
                 new ActionPayload(
@@ -188,6 +193,11 @@ class Create extends Action
                 ),
             );
         } catch (ORMException | DBALServerException | DbErrorPreventedMatch $ex) {
+            $this->logger->error(sprintf(
+                'Donation create error %s: %s',
+                get_class($ex),
+                $ex->getMessage(),
+            ));
             // '(D)' errors are DB persistence issues, typically ones that still exist after some retries.
             return $this->respond(
                 $response,

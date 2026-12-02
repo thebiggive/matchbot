@@ -82,6 +82,7 @@ class Allocator
         try {
             // Flush `$newWithdrawals` if any and updates to DB copies of CampaignFundings.
             $this->entityManager->flush();
+            $this->adapter->clearNewlyAllocatedFunds();
         } catch (\Throwable $exception) {
             $this->adapter->releaseNewlyAllocatedFunds($donation->getId());
 
@@ -90,6 +91,7 @@ class Allocator
             throw new DbErrorPreventedMatch(
                 'Failed to flush DB for new withdrawals so donation UUID ' . $donation->getUuid()->toString() .
                 ' did not get matching: ' . $exception->getMessage(),
+                previous: $exception,
             );
         }
 

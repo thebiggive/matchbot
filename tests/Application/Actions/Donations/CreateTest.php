@@ -878,13 +878,69 @@ class CreateTest extends TestCase
         );
 
         $this->entityManagerProphecy->isOpen()->willReturn(true);
+        $dbalException = $this->prophesize(DBALServerException::class)->reveal();
         $this->entityManagerProphecy->persist(Argument::type(Donation::class))
-            ->willThrow($this->prophesize(DBALServerException::class)->reveal())
+            ->willThrow($dbalException)
             ->shouldBeCalledOnce(); // DonationService::MAX_RETRY_COUNT
         $this->entityManagerProphecy->flush()->shouldNotBeCalled();
 
+        $loggerProphecy = $this->prophesize(\Psr\Log\LoggerInterface::class);
+        $loggerProphecy->error(Argument::containingString('Donation create error ' . get_class($dbalException)))
+            ->shouldBeCalledOnce();
+        $this->diContainer()->set(\Psr\Log\LoggerInterface::class, $loggerProphecy->reveal());
+
         $this->diContainer()->set(ClockInterface::class, new MockClock($this->now));
 
+
+        $data = $this->encode($donation);
+        $request = $this->createRequest('POST', Identity::TEST_PERSON_NEW_DONATION_ENDPOINT, $data);
+        $response = $app->handle($this->addDummyPersonAuth($request));
+
+        $payload = (string) $response->getBody();
+
+        $this->assertJson($payload);
+        $this->assertSame(500, $response->getStatusCode());
+
+        /** @var array<string, mixed> $payloadArray */
+        $payloadArray = json_decode($payload, true);
+
+        $this->assertSame(['error' => [
+            'type' => 'SERVER_ERROR',
+            'description' => 'Could not make Stripe Payment Intent (D)',
+        ]], $payloadArray);
+    }
+
+    public function testErrorWhenDbErrorPreventedMatchIsThrown(): void
+    {
+        $this->entityManagerProphecy->beginTransaction()->shouldBeCalled();
+
+        $donation = $this->getTestDonation(true, true, true);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->allocateMatchFunds(Argument::type(Donation::class))
+            ->willThrow(new \MatchBot\Application\Matching\DbErrorPreventedMatch('Simulated match flush error'))
+            ->shouldBeCalledOnce();
+
+        $app = $this->getAppWithCommonPersistenceDeps(
+            donationPersisted: false,
+            donationPushed: false,
+            donationMatched: false,
+            donation: $donation,
+            skipEmExpectations: true,
+            allocatorProphecy: $allocatorProphecy,
+        );
+
+        $this->entityManagerProphecy->isOpen()->willReturn(true);
+        $this->entityManagerProphecy->persist(Argument::type(Donation::class))->shouldBeCalled();
+        $this->entityManagerProphecy->flush()->shouldBeCalled();
+
+        $loggerProphecy = $this->prophesize(\Psr\Log\LoggerInterface::class);
+        $loggerProphecy->info(Argument::type('string'))->shouldBeCalled();
+        $loggerProphecy->error(Argument::containingString('Donation create error MatchBot\Application\Matching\DbErrorPreventedMatch: Simulated match flush error'))
+            ->shouldBeCalledOnce();
+        $this->diContainer()->set(\Psr\Log\LoggerInterface::class, $loggerProphecy->reveal());
+
+        $this->diContainer()->set(ClockInterface::class, new MockClock($this->now));
 
         $data = $this->encode($donation);
         $request = $this->createRequest('POST', Identity::TEST_PERSON_NEW_DONATION_ENDPOINT, $data);
@@ -910,6 +966,7 @@ class CreateTest extends TestCase
      *
      * @param bool $skipEmExpectations  Whether to bypass monitoring calls on the entity manager,
      *                                  e.g. because the test will replace it with a more specific one.
+     * @param ?ObjectProphecy<Allocator> $allocatorProphecy
      * @return App<ContainerInterface|null>
      */
     private function getAppWithCommonPersistenceDeps(
@@ -917,10 +974,11 @@ class CreateTest extends TestCase
         bool $donationPushed,
         bool $donationMatched,
         Donation $donation,
-        bool $skipEmExpectations = false
+        bool $skipEmExpectations = false,
+        ?ObjectProphecy $allocatorProphecy = null,
     ): App {
         $app = $this->getAppInstance();
-        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy ??= $this->prophesize(Allocator::class);
         $donationRepoProphecy = $this->donationRepoProphecy;
         $testCase = $this;
         $this->campaignRepositoryProphecy->findOneBy(['salesforceId' => '123CAmPAIGNID12345'])->will(function () use ($testCase) {
@@ -942,8 +1000,6 @@ class CreateTest extends TestCase
 
         if ($donationMatched) {
             $allocatorProphecy->allocateMatchFunds($donation)->shouldBeCalledOnce();
-        } else {
-            $allocatorProphecy->allocateMatchFunds($donation)->shouldNotBeCalled();
         }
 
         $this->entityManagerProphecy->isOpen()->willReturn(true);

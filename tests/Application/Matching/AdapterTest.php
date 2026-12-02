@@ -184,4 +184,46 @@ class AdapterTest extends TestCase
         $this->assertSame('50.00', $this->sut->getAmountAvailable($funding));
         $this->assertSame('39.90', $fundBalanceReturned);
     }
+
+    public function testItDoesNotDoubleReleaseWhenCalledMultipleTimes(): void
+    {
+        // arrange
+        $funding = new CampaignFunding(
+            fund: new Fund('GBP', 'some pledge', null, null, fundType: FundType::Pledge),
+            amount: '1000',
+            amountAvailable: '50',
+        );
+        $funding->setId(1);
+        $amountToSubtract = "10.10";
+
+        $this->sut->subtractAmount($funding, $amountToSubtract, null);
+
+        // act - release twice
+        $this->sut->releaseNewlyAllocatedFunds(null);
+        $this->sut->releaseNewlyAllocatedFunds(null);
+
+        // assert - should only be refunded once, returning to original 50.00 (not 60.10)
+        $this->assertSame('50.00', $this->sut->getAmountAvailable($funding));
+    }
+
+    public function testItClearsNewlyAllocatedFunds(): void
+    {
+        // arrange
+        $funding = new CampaignFunding(
+            fund: new Fund('GBP', 'some pledge', null, null, fundType: FundType::Pledge),
+            amount: '1000',
+            amountAvailable: '50',
+        );
+        $funding->setId(1);
+        $amountToSubtract = "10.10";
+
+        $this->sut->subtractAmount($funding, $amountToSubtract, null);
+
+        // act - clear tracked funds without releasing
+        $this->sut->clearNewlyAllocatedFunds();
+        $this->sut->releaseNewlyAllocatedFunds(null);
+
+        // assert - should not be refunded because tracking was cleared
+        $this->assertSame('39.90', $this->sut->getAmountAvailable($funding));
+    }
 }
