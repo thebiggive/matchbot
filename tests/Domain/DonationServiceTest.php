@@ -16,6 +16,7 @@ use MatchBot\Domain\CampaignRepository;
 use MatchBot\Domain\CampaignService;
 use MatchBot\Domain\Country;
 use MatchBot\Domain\DomainException\CharityAccountLacksNeededCapaiblities;
+use MatchBot\Domain\DomainException\CouldNotCancelStripePaymentIntent;
 use MatchBot\Domain\DomainException\MandateNotActive;
 use MatchBot\Domain\DomainException\PaymentIntentNotSucceeded;
 use MatchBot\Domain\Donation;
@@ -23,6 +24,7 @@ use MatchBot\Domain\DonationNotifier;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationSequenceNumber;
 use MatchBot\Domain\DonationService;
+use MatchBot\Domain\DonationStatus;
 use MatchBot\Domain\DonorAccount;
 use MatchBot\Domain\DonorAccountRepository;
 use MatchBot\Domain\DonorName;
@@ -49,6 +51,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Stripe\ConfirmationToken;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\Exception\PermissionException;
 use Stripe\PaymentIntent;
 use Stripe\PaymentMethod;
@@ -224,12 +227,14 @@ class DonationServiceTest extends TestCase
      * @param bool $withAlwaysCrashingEntityManager Whether to simulate EM always throwing a *retryable* exception
      * @param ObjectProphecy<CampaignRepository>|null $campaignRepoProphecy
      * @param ObjectProphecy<CampaignService>|null $campaignServiceProphecy
+     * @param ObjectProphecy<Allocator>|null $allocatorProphecy
      */
     private function getDonationService(
         bool $withAlwaysCrashingEntityManager = false,
         ?LoggerInterface $logger = null,
         ?ObjectProphecy $campaignRepoProphecy = null,
         ?ObjectProphecy $campaignServiceProphecy = null,
+        ?ObjectProphecy $allocatorProphecy = null,
     ): DonationService {
         if ($withAlwaysCrashingEntityManager) {
             /**
@@ -252,9 +257,11 @@ class DonationServiceTest extends TestCase
         $redisProphecy = $this->prophesize(\Redis::class);
         $redisProphecy->exists(Argument::any())->willReturn(1);
 
+        $allocator = $allocatorProphecy ? $allocatorProphecy->reveal() : $this->createStub(Allocator::class);
+
         $stubRateLimiter = new RateLimiterFactory(['id' => 'stub', 'policy' => 'no_limit'], new InMemoryStorage());
         return new DonationService(
-            allocator: $this->createStub(Allocator::class),
+            allocator: $allocator,
             donationRepository: $this->donationRepoProphecy->reveal(),
             campaignRepository: $campaignRepoProphecy->reveal(),
             logger: $logger,
@@ -647,5 +654,83 @@ class DonationServiceTest extends TestCase
 
         $this->sut = $this->getDonationService();
         $this->sut->refund($donation, RefundScope::full);
+    }
+
+    public function testCancelStripeDonationReleasesMatchFundsAfterSuccessfulStripeCancel(): void
+    {
+        $campaign = TestCase::someCampaign();
+        $campaign->setIsMatched(true);
+        $donation = TestCase::someDonation(campaign: $campaign, transactionId: 'pi_test123');
+
+        $this->stripeProphecy->cancelPaymentIntent('pi_test123')
+            ->shouldBeCalledOnce();
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalled();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+        $this->sut->cancel($donation);
+
+        $this->assertSame(DonationStatus::Cancelled, $donation->getDonationStatus());
+    }
+
+    public function testCancelStripeDonationDoesNotReleaseMatchFundsWhenStripeCancelFails(): void
+    {
+        $campaign = TestCase::someCampaign();
+        $campaign->setIsMatched(true);
+        $donation = TestCase::someDonation(campaign: $campaign, transactionId: 'pi_test123');
+
+        $stripeErrorMessage = 'You cannot cancel this PaymentIntent because it has a status of succeeded. ' .
+            'Only a PaymentIntent with one of the following statuses may be canceled: requires_payment_method, ' .
+            'requires_capture, requires_reauthorization, requires_confirmation, requires_action, expired, processing.';
+        $stripeException = new InvalidRequestException($stripeErrorMessage);
+
+        $this->stripeProphecy->cancelPaymentIntent('pi_test123')
+            ->shouldBeCalledOnce()
+            ->willThrow($stripeException);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds(Argument::any())
+            ->shouldNotBeCalled();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+
+        $this->expectException(CouldNotCancelStripePaymentIntent::class);
+
+        try {
+            $this->sut->cancel($donation);
+        } finally {
+            $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+        }
+    }
+
+    public function testCancelStripeDonationDoubleCancelReleasesFunds(): void
+    {
+        $campaign = TestCase::someCampaign();
+        $campaign->setIsMatched(true);
+        $donation = TestCase::someDonation(campaign: $campaign, transactionId: 'pi_test123');
+
+        $stripeErrorMessage = 'You cannot cancel this PaymentIntent because it has a status of canceled. ' .
+            'Only a PaymentIntent with one of the following statuses may be canceled: requires_payment_method, ' .
+            'requires_capture, requires_reauthorization, requires_confirmation, requires_action, expired, processing.';
+        $stripeException = new InvalidRequestException($stripeErrorMessage);
+
+        $this->stripeProphecy->cancelPaymentIntent('pi_test123')
+            ->shouldBeCalledOnce()
+            ->willThrow($stripeException);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalled();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+        $this->sut->cancel($donation);
+
+        $this->assertSame(DonationStatus::Cancelled, $donation->getDonationStatus());
     }
 }

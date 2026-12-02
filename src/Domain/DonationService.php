@@ -786,17 +786,6 @@ class DonationService
             );
         }
 
-        $this->logger->info("Cancelled donation UUID {$donation->getUuid()}");
-
-        $donation->cancel();
-
-        // Save & flush early to reduce chance of lock conflicts.
-        $this->save($donation);
-
-        if ($donation->getCampaign()->isMatched()) {
-            $this->allocator->releaseMatchFunds($donation);
-        }
-
         $transactionId = $donation->getTransactionId();
         if ($donation->getPsp() === PaymentServiceProvider::Stripe->value && $transactionId !== null) {
             try {
@@ -828,6 +817,17 @@ class DonationService
                     throw new CouldNotCancelStripePaymentIntent(previous: $exception);
                 } // Else likely double-send -> fall through to normal return the donation as-is.
             }
+        }
+
+        $this->logger->info("Cancelled donation UUID {$donation->getUuid()}");
+
+        $donation->cancel();
+
+        // Save & flush early to reduce chance of lock conflicts.
+        $this->save($donation);
+
+        if ($donation->getCampaign()->isMatched()) {
+            $this->allocator->releaseMatchFunds($donation);
         }
     }
 
