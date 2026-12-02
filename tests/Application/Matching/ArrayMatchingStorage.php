@@ -74,7 +74,7 @@ class ArrayMatchingStorage implements RealTimeMatchingStorage
     }
 
     #[\Override]
-    public function set(string $key, string|int $value, array $options): bool|static
+    public function set(string $key, string|int $value, array $options = []): bool|static
     {
         // see https://redis.io/docs/latest/commands/set/ for details of nx option.
         if (!in_array('nx', $options, true) || !isset($this->storage[$key])) {

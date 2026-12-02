@@ -374,7 +374,7 @@ class UpdateTest extends TestCase
         $responseDonation->setDonationStatusForTest(DonationStatus::Pending);
         $this->donationRepository->store($responseDonation);
 
-        $entityManagerProphecy = $this->prophesizeEM(persist: true, flush: true);
+        $entityManagerProphecy = $this->prophesizeEM();
         $entityManagerProphecy->rollback()->shouldBeCalledOnce();
 
         $stripeErrorMessage = 'You cannot cancel this PaymentIntent because it has a status of ' .

@@ -69,6 +69,7 @@ abstract class Command extends SymfonyCommand
             ExpirePendingMandates::class,
             HandleOutOfSyncFunds::class,
             MergeOpenApiDocs::class,
+            PatchCampaignFunding58084::class,
             PullIndividualCampaignFromSF::class,
             PullMetaCampaignFromSF::class,
             PushDailyFundTotals::class,
