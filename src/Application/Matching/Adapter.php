@@ -259,6 +259,13 @@ class Adapter
                 extraComment: 'releaseNewlyAllocatedFunds'
             );
         }
+
+        $this->amountsSubtractedInCurrentProcess = [];
+    }
+
+    public function clearNewlyAllocatedFunds(): void
+    {
+        $this->amountsSubtractedInCurrentProcess = [];
     }
 
     /**
