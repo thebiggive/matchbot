@@ -244,6 +244,28 @@ DQL);
     }
 
     #[\Override]
+    public function findLatestMatchedDonationWithFundingWithdrawal(CampaignFunding $campaignFunding): ?Donation
+    {
+        $query = $this->getEntityManager()->createQuery(<<<'DQL'
+            SELECT d FROM MatchBot\Domain\Donation d
+            INNER JOIN d.fundingWithdrawals fw
+            WHERE fw.campaignFunding = :campaignFunding
+            AND fw.releasedAt IS NULL
+            AND d.donationStatus IN (:collectedStatuses)
+            ORDER BY fw.amount DESC, d.createdAt DESC
+        DQL);
+
+        $query->setParameter('campaignFunding', $campaignFunding);
+        $query->setParameter('collectedStatuses', DonationStatus::SUCCESS_STATUSES);
+        $query->setMaxResults(1);
+
+        /** @var ?Donation $donation */
+        $donation = $query->getOneOrNullResult();
+
+        return $donation;
+    }
+
+    #[\Override]
     public function getRecentHighVolumeCompletionRatio(\DateTimeImmutable $nowish): ?float
     {
         $oneMinutePrior = $nowish->sub(new \DateInterval('PT1M'));
