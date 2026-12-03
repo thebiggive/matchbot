@@ -371,6 +371,32 @@ class DonationRepositoryTest extends TestCase
         );
     }
 
+    public function testFindLatestMatchedDonationWithFundingWithdrawal(): void
+    {
+        $testDonation = $this->getTestDonation();
+
+        $fund = new \MatchBot\Domain\Fund('GBP', 'Pledge', null, null, \MatchBot\Domain\FundType::Pledge);
+        $campaignFunding = new \MatchBot\Domain\CampaignFunding($fund, '100.00', '100.00');
+
+        $query = $this->prophesize(Query::class);
+        $query->setParameter('campaignFunding', $campaignFunding)->shouldBeCalledOnce()->willReturn($query->reveal());
+        $query->setParameter('collectedStatuses', DonationStatus::SUCCESS_STATUSES)->shouldBeCalledOnce()->willReturn($query->reveal());
+        $query->setMaxResults(1)->shouldBeCalledOnce()->willReturn($query->reveal());
+        $query->getOneOrNullResult()->shouldBeCalledOnce()->willReturn($testDonation);
+
+        $entityManagerProphecy = $this->prophesize(EntityManagerInterface::class);
+        $entityManagerProphecy->createQuery(Argument::type('string'))->shouldBeCalledOnce()->willReturn($query->reveal());
+
+        $repo = new DoctrineDonationRepository(
+            $entityManagerProphecy->reveal(),
+            new ClassMetadata(Donation::class),
+        );
+
+        $result = $repo->findLatestMatchedDonationWithFundingWithdrawal($campaignFunding);
+
+        $this->assertSame($testDonation, $result);
+    }
+
     /**
      * @param ObjectProphecy<Client\Donation> $donationClientProphecy
      */
