@@ -13,6 +13,7 @@ use MatchBot\Application\Notifier\StripeChatterInterface;
 use MatchBot\Application\Settings;
 use MatchBot\Domain\CampaignFundingRepository;
 use MatchBot\Domain\CampaignRepository;
+use MatchBot\Domain\Currency;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationService;
@@ -20,6 +21,7 @@ use MatchBot\Domain\DonationStatus;
 use MatchBot\Domain\DonorAccountRepository;
 use MatchBot\Domain\EmailVerificationTokenRepository;
 use MatchBot\Domain\FundRepository;
+use MatchBot\Domain\Money;
 use MatchBot\Domain\RegularGivingMandateRepository;
 use MatchBot\Tests\Application\MakesDonationClient;
 use MatchBot\Tests\Domain\InMemoryDonationRepository;
@@ -48,6 +50,7 @@ class StripePaymentsUpdateTest extends StripeTest
     use MakesDonationClient;
 
     private const string DONATION_UUID = '5cacc86a-b405-11ef-a4a5-9fcdb7039df1';
+
     private InMemoryDonationRepository $donationRepository;
 
     /** @var ObjectProphecy<MessageBusInterface> */
@@ -60,23 +63,30 @@ class StripePaymentsUpdateTest extends StripeTest
         $container = $this->getContainer();
         $container->set(EntityManagerInterface::class, $this->prophesizeEM()->reveal());
         $container->set(CampaignRepository::class, $this->createStub(CampaignRepository::class));
-        $container->set(RegularGivingMandateRepository::class, $this->createStub(RegularGivingMandateRepository::class));
+        $container->set(
+            RegularGivingMandateRepository::class,
+            $this->createStub(RegularGivingMandateRepository::class),
+        );
         $container->set(FundRepository::class, $this->createStub(FundRepository::class));
-        $container->set(CampaignFundingRepository::class, $this->prophesize(CampaignFundingRepository::class)->reveal());
-
+        $container->set(
+            CampaignFundingRepository::class,
+            $this->prophesize(CampaignFundingRepository::class)->reveal(),
+        );
 
         $this->donationRepository = new InMemoryDonationRepository();
         $container->set(DonationRepository::class, $this->donationRepository);
 
         $this->busProphecy = $this->prophesize(MessageBusInterface::class);
         // Fallback for e.g. DonationUpserted calls which we don't explicitly assert anything about.
-        $this->busProphecy->dispatch(Argument::type(Envelope::class))
-            ->will(/**
-             * @param Envelope[] $args
-             */
+        $this->busProphecy
+            ->dispatch(Argument::type(Envelope::class))
+            ->will(
+                /**
+                 * @param Envelope[] $args
+                 */
                 function (array $args): Envelope {
                     return $args[0];
-                }
+                },
             );
         $container->set(MessageBusInterface::class, $this->busProphecy->reveal());
     }
@@ -160,10 +170,13 @@ class StripePaymentsUpdateTest extends StripeTest
         $stripeBalanceTransactionProphecy = $this->prophesize(BalanceTransactionService::class);
         $stripeBalanceTransactionProphecy->retrieve('txn_00000000000000')
             ->shouldBeCalledTimes(2)
-            ->willReturn(BalanceTransaction::constructFrom((array) json_decode($balanceTxnResponse, associative: true)));
+            ->willReturn(BalanceTransaction::constructFrom((array) json_decode(
+                $balanceTxnResponse,
+                associative: true,
+            )));
         $stripeClientProphecy = $this->prophesize(StripeClient::class);
         $stripeClientMock = $stripeClientProphecy->reveal();
-        @$stripeClientMock->balanceTransactions = $stripeBalanceTransactionProphecy->reveal();
+        @( $stripeClientMock->balanceTransactions = $stripeBalanceTransactionProphecy->reveal() );
 
         $campaign = $donation->getCampaign();
         $charity = $campaign->getCharity();
@@ -179,11 +192,13 @@ class StripePaymentsUpdateTest extends StripeTest
             'createAccountUri' => null,
             'accountAlreadyExistsForEmail' => false,
             'currencyCode' => $donation->currency()->isoCode(),
-            'donationAmount' => (float)$donation->getAmount(),
+            'donationAmount' => (float) $donation->getAmount(),
             'donationDatetime' => '2025-03-18T14:30:01+00:00',
             'donorFirstName' => $donation->getDonorFirstName(),
             'donorLastName' => $donation->getDonorLastName(),
-            'donorGreetingName' => $donation->getDonorFirstName() === '' ? $donation->getDonorLastName() : $donation->getDonorFirstName(),
+            'donorGreetingName' => $donation->getDonorFirstName() === ''
+                ? $donation->getDonorLastName()
+                : $donation->getDonorFirstName(),
             'giftAidAmountClaimed' => (float) $donation->getGiftAidValue(),
             'tipGiftAidAmountClaimed' => $donation->getTipGiftAidValue()->toMajorUnitFloat(),
             'matchedAmount' => $donation->matchedAmount()->toMajorUnitFloat(),
@@ -205,7 +220,10 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $container = $this->getContainer();
         $container->set(EntityManagerInterface::class, $this->prophesizeEM()->reveal());
-        $container->set(EmailVerificationTokenRepository::class, $this->createStub(EmailVerificationTokenRepository::class));
+        $container->set(
+            EmailVerificationTokenRepository::class,
+            $this->createStub(EmailVerificationTokenRepository::class),
+        );
         $container->set(StripeClient::class, $stripeClientMock);
         $container->set(MessageBusInterface::class, $this->busProphecy->reveal());
         $container->set(ClockInterface::class, new MockClock());
@@ -240,8 +258,7 @@ class StripePaymentsUpdateTest extends StripeTest
         $time = (string) time();
 
         $donationServiceProphecy = $this->prophesize(DonationService::class);
-        $donationServiceProphecy
-            ->releaseMatchFundsInTransaction($donation->getUuid())
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
             ->shouldBeCalledOnce();
 
         $container->set(EntityManagerInterface::class, $this->prophesizeEM()->reveal());
@@ -273,8 +290,7 @@ class StripePaymentsUpdateTest extends StripeTest
         // never any data changes to make in the "won" case.
         // not using in memory repository because its hard to assert a negative with it.
         $donationRepoProphecy = $this->prophesize(DonationRepository::class);
-        $donationRepoProphecy
-            ->findAndLockOneBy(['transactionId' => 'pi_externalId_123'])
+        $donationRepoProphecy->findAndLockOneBy(['transactionId' => 'pi_externalId_123'])
             ->shouldNotBeCalled();
 
         $container->set(EntityManagerInterface::class, $this->prophesizeEM()->reveal());
@@ -326,22 +342,21 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $chatterProphecy = $this->prophesize(StripeChatterInterface::class);
 
-        $options = (new SlackOptions())
-            ->block((new SlackHeaderBlock('[test] Over-refund detected')))
-            ->block((new SlackSectionBlock())->text(
-                'Over-refund detected for donation ' . self::DONATION_UUID . ' based on ' .
-                'charge.dispute.closed (lost) hook. Donation inc. tip was 124.45 GBP and refund or dispute was ' .
-                '124.46 GBP'
+        $options = new SlackOptions()->block(new SlackHeaderBlock('[test] Over-refund detected'))
+            ->block(new SlackSectionBlock()->text(
+                'Over-refund detected for donation '
+                . self::DONATION_UUID
+                . ' based on '
+                . 'charge.dispute.closed (lost) hook. Donation inc. tip was 124.45 GBP and refund or dispute was '
+                . '124.46 GBP',
             ))
             ->iconEmoji(':o');
-        $expectedMessage = (new ChatMessage('Over-refund detected'))
-            ->options($options);
+        $expectedMessage = new ChatMessage('Over-refund detected')->options($options);
 
         $chatterProphecy->send($expectedMessage)->shouldBeCalledOnce();
 
         $donationServiceProphecy = $this->prophesize(DonationService::class);
-        $donationServiceProphecy
-            ->releaseMatchFundsInTransaction($donation->getUuid())
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
             ->shouldBeCalledOnce();
 
         $container->set(EntityManagerInterface::class, $this->prophesizeEM()->reveal());
@@ -411,8 +426,7 @@ class StripePaymentsUpdateTest extends StripeTest
         $this->donationRepository->store($donation);
 
         $donationServiceProphecy = $this->prophesize(DonationService::class);
-        $donationServiceProphecy
-            ->releaseMatchFundsInTransaction($donation->getUuid())
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
             ->shouldBeCalledOnce();
 
         $entityManagerProphecy = $this->prophesizeEM();
@@ -456,19 +470,18 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $chatterProphecy = $this->prophesize(StripeChatterInterface::class);
 
-        $options = (new SlackOptions())
-            ->block((new SlackHeaderBlock('[test] Over-refund detected')))
-            ->block((new SlackSectionBlock())->text(
-                'Over-refund detected for donation ' . self::DONATION_UUID . ' based on ' .
-                'charge.refunded hook. Donation inc. tip was 124.45 GBP and refund or dispute was 134.45 GBP'
+        $options = new SlackOptions()->block(new SlackHeaderBlock('[test] Over-refund detected'))
+            ->block(new SlackSectionBlock()->text(
+                'Over-refund detected for donation '
+                . self::DONATION_UUID
+                . ' based on '
+                . 'charge.refunded hook. Donation inc. tip was 124.45 GBP and refund or dispute was 134.45 GBP',
             ))
             ->iconEmoji(':o');
-        $expectedMessage = (new ChatMessage('Over-refund detected'))
-            ->options($options);
+        $expectedMessage = new ChatMessage('Over-refund detected')->options($options);
 
         $donationServiceProphecy = $this->prophesize(DonationService::class);
-        $donationServiceProphecy
-            ->releaseMatchFundsInTransaction($donation->getUuid())
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
             ->shouldBeCalledOnce();
 
         $entityManagerProphecy = $this->prophesizeEM();
@@ -521,6 +534,53 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $this->assertSame('ch_externalId_123', $donation->getChargeId());
         $this->assertSame(DonationStatus::Collected, $donation->getDonationStatus());
+        $this->assertSame('0.00', $donation->getTipAmount());
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testSuccessfulFullRefundFollowingTipRefund(): void
+    {
+        // arrange
+        $app = $this->getAppInstance();
+        $container = $this->getContainer();
+
+        $webhookData = $this->getWebhookData('ch_refunded');
+        \assert(is_array($webhookData['data']));
+        $webhookData['data']['previous_attributes'] = [
+            'amount_refunded' => 100,
+        ];
+        $body = json_encode($webhookData, \JSON_THROW_ON_ERROR);
+
+        $donation = $this->getTestDonation(uuid: Uuid::fromString(self::DONATION_UUID));
+        $this->setChargeIdOnDonation($donation, 'ch_externalId_123');
+        $donation->setTipRefunded(new \DateTimeImmutable(), Money::fromPence(100, Currency::GBP));
+        $this->donationRepository->store($donation);
+
+        $webhookSecret = $this->getValidWebhookSecret($container);
+        $time = (string) time();
+
+        $chatterProphecy = $this->prophesize(StripeChatterInterface::class);
+        $chatterProphecy->send(Argument::cetera())->shouldNotBeCalled();
+
+        $donationServiceProphecy = $this->prophesize(DonationService::class);
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
+            ->shouldBeCalledOnce();
+
+        $entityManagerProphecy = $this->prophesizeEM();
+
+        $container->set(EntityManagerInterface::class, $entityManagerProphecy->reveal());
+        $container->set(StripeChatterInterface::class, $chatterProphecy->reveal());
+        $container->set(DonationService::class, $donationServiceProphecy->reveal());
+
+        // act
+        $request = self::createRequest('POST', '/hooks/stripe', $body)
+            ->withHeader('Stripe-Signature', self::generateSignature($time, $body, $webhookSecret));
+
+        $response = $app->handle($request);
+
+        // assert
+        $this->assertSame('ch_externalId_123', $donation->getChargeId());
+        $this->assertSame(DonationStatus::Refunded, $donation->getDonationStatus());
         $this->assertSame('0.00', $donation->getTipAmount());
         $this->assertSame(200, $response->getStatusCode());
     }
@@ -601,7 +661,7 @@ class StripePaymentsUpdateTest extends StripeTest
     {
         $donation->collectFromStripeCharge(
             $chargeId,
-            (int) ((float) $donation->getTotalPaidByDonor() * 100.0),
+            (int) ( (float) $donation->getTotalPaidByDonor() * 100.0 ),
             '-',
             null,
             null,
@@ -619,7 +679,7 @@ class StripePaymentsUpdateTest extends StripeTest
         $mock = json_decode(
             $this->getStripeHookMock($mockName),
             associative: true,
-            flags: \JSON_THROW_ON_ERROR
+            flags: \JSON_THROW_ON_ERROR,
         );
 
         return $mock;
@@ -646,26 +706,28 @@ class StripePaymentsUpdateTest extends StripeTest
      */
     private function thenThisRequestShouldBeSentToMailer(EmailMessage $emailMessage): void
     {
-        $this->busProphecy->dispatch(Argument::that(function (mixed $arg) use ($emailMessage): bool {
-            if (!($arg instanceof Envelope)) {
-                return false;
-            }
-            $message = $arg->getMessage();
-            if (!($message instanceof EmailRequest)) {
-                return false;
-            }
+        $this->busProphecy
+            ->dispatch(Argument::that(function (mixed $arg) use ($emailMessage): bool {
+                if (!$arg instanceof Envelope) {
+                    return false;
+                }
+                $message = $arg->getMessage();
+                if (!$message instanceof EmailRequest) {
+                    return false;
+                }
 
-            TestCase::assertEquals($message->emailMessage, $emailMessage);
+                TestCase::assertEquals($message->emailMessage, $emailMessage);
 
-            return true;
-        }))
+                return true;
+            }))
             ->shouldBeCalled()
-            ->will(/**
-             * @param Envelope[] $args
-             */
+            ->will(
+                /**
+                 * @param Envelope[] $args
+                 */
                 function (array $args): Envelope {
                     return $args[0];
-                }
+                },
             );
     }
 }
