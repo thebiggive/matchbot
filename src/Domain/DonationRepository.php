@@ -71,6 +71,12 @@ interface DonationRepository
      */
     public function getRecentHighVolumeCompletionRatio(\DateTimeImmutable $nowish): ?float;
 
+    /**
+     * Finds the most recent confirmed donation with an active (non-released) funding withdrawal
+     * on the given CampaignFunding, ordered by withdrawal amount descending then donation creation date descending.
+     */
+    public function findLatestMatchedDonationWithFundingWithdrawal(CampaignFunding $campaignFunding): ?Donation;
+
     public function countDonationsCreatedInMinuteTo(\DateTimeImmutable $end): int;
 
     public function countDonationsCollectedInMinuteTo(\DateTimeImmutable $end): int;

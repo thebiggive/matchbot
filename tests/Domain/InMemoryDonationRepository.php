@@ -5,6 +5,7 @@ namespace MatchBot\Tests\Domain;
 use DateTime;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Domain\Campaign;
+use MatchBot\Domain\CampaignFunding;
 use MatchBot\Domain\Currency;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
@@ -90,6 +91,49 @@ class InMemoryDonationRepository implements DonationRepository
     #[\Override] public function findWithExpiredMatching(\DateTimeImmutable $now): array
     {
         throw new \Exception("Method not implemented in test double");
+    }
+
+    #[\Override] public function findLatestMatchedDonationWithFundingWithdrawal(CampaignFunding $campaignFunding): ?Donation
+    {
+        /** @var Donation[] $candidates */
+        $candidates = [];
+        foreach ($this->donations as $donation) {
+            if (!$donation->getDonationStatus()->isSuccessful()) {
+                continue;
+            }
+
+            foreach ($donation->getFundingWithdrawals() as $withdrawal) {
+                if ($withdrawal->getCampaignFunding()->getId() === $campaignFunding->getId() && !$withdrawal->isReleased()) {
+                    $candidates[] = $donation;
+                    break;
+                }
+            }
+        }
+
+        if (empty($candidates)) {
+            return null;
+        }
+
+        // Return candidate with largest withdrawal on this funding
+        usort($candidates, function (Donation $a, Donation $b) use ($campaignFunding) {
+            $withdrawalA = '0';
+            foreach ($a->getFundingWithdrawals() as $fw) {
+                if ($fw->getCampaignFunding()->getId() === $campaignFunding->getId()) {
+                    $withdrawalA = bcadd($withdrawalA, $fw->getAmount(), 2);
+                }
+            }
+
+            $withdrawalB = '0';
+            foreach ($b->getFundingWithdrawals() as $fw) {
+                if ($fw->getCampaignFunding()->getId() === $campaignFunding->getId()) {
+                    $withdrawalB = bcadd($withdrawalB, $fw->getAmount(), 2);
+                }
+            }
+
+            return bccomp($withdrawalB, $withdrawalA, 2);
+        });
+
+        return $candidates[0];
     }
 
     #[\Override] public function findWithMatchingWhichCouldBeReplacedWithHigherPriorityAllocation(\DateTimeImmutable $campaignsClosedBefore, \DateTimeImmutable $donationsCollectedAfter): array

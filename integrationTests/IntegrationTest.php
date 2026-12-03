@@ -313,31 +313,35 @@ abstract class IntegrationTest extends TestCase
         $nyd = '2023-01-01'; // specific date doesn't matter.
         $closeDate = $campaignOpen ? '2093-01-01' : '2023-01-02';
 
-        $db->executeStatement(<<<EOF
+        $db->executeStatement(
+            <<<EOF
             INSERT INTO Charity (id, name, salesforceId, salesforceLastPull, createdAt, updatedAt, stripeAccountId,
                                  psp,
                      hmrcReferenceNumber, tbgClaimingGiftAid, tbgApprovedToClaimGiftAid, regulator, regulatorNumber, 
                                  salesforceData)
-            VALUES ($charityId, '$charityName', '$charitySfId', '$nyd', '$nyd', '$nyd', '$charityStripeId',
+            VALUES (?, ?, ?, ?, ?, ?, ?,
                     'stripe',
                     null, 0, 0, null, null, '{}')
-            EOF
+            EOF,
+            [$charityId, $charityName, $charitySfId, $nyd, $nyd, $nyd, $charityStripeId],
         );
 
         $charityId = (int)$db->lastInsertId();
 
         $matched =  1;
 
-        $slug = $isStandalone ? null : "'placeholder-metacampaign-slug'";
+        $slug = $isStandalone ? null : 'placeholder-metacampaign-slug';
 
-        $db->executeStatement(<<<SQL
+        $db->executeStatement(
+            <<<SQL
             INSERT INTO Campaign (charity_id, name, summary, startDate, endDate, isMatched, salesforceId, salesforceLastPull,
                                   createdAt, updatedAt, isPublished, currencyCode, isRegularGiving, salesforceData,
                                   total_fundraising_target_amountInPence, total_fundraising_target_currency, metaCampaignSlug
                                   )
-            VALUES ('$charityId', 'some charity', 'campaign summary', '$nyd', '$closeDate', '$matched', '$campaignSfId',
-                    '$nyd', '$nyd', '$nyd', true, 'GBP',  '$isRegularGivingInt', '{}', 0, 'GBP', $slug)
-            SQL
+            VALUES (?, 'some charity', 'campaign summary', ?, ?, ?, ?,
+                    ?, ?, ?, true, 'GBP', ?, '{}', 0, 'GBP', ?)
+            SQL,
+            [$charityId, $nyd, $closeDate, $matched, $campaignSfId, $nyd, $nyd, $nyd, $isRegularGivingInt, $slug],
         );
 
         $campaignId = (int)$db->lastInsertId();
@@ -384,30 +388,36 @@ abstract class IntegrationTest extends TestCase
         $fundSfID = Salesforce18Id::ofFund($this->randomString())->value;
         $nyd = '2023-01-01'; // specific date doesn't matter.
 
-        $db->executeStatement(<<<SQL
+        $db->executeStatement(
+            <<<SQL
             INSERT INTO Fund (name, salesforceId, salesforceLastPull, createdAt, updatedAt, fundType,
                               currencyCode, allocationOrder) VALUES 
-                ('Some test fund', '$fundSfID', '$nyd', '$nyd', '$nyd', '{$fundType->value}',
-                 'GBP', {$fundType->allocationOrder()})
-        SQL
+                ('Some test fund', ?, ?, ?, ?, ?,
+                 'GBP', ?)
+        SQL,
+            [$fundSfID, $nyd, $nyd, $nyd, $fundType->value, $fundType->allocationOrder()],
         );
 
         $fundId = (int)$db->lastInsertId();
 
-        $db->executeStatement(<<<SQL
+        $db->executeStatement(
+            <<<SQL
             INSERT INTO CampaignFunding (fund_id, amount, amountAvailable, createdAt, updatedAt,
                                          currencyCode) VALUES 
-                    ($fundId, $amountInPounds, $amountInPounds, '$nyd', '$nyd',
+                    (?, ?, ?, ?, ?,
                      'GBP')
-        SQL
+        SQL,
+            [$fundId, $amountInPounds, $amountInPounds, $nyd, $nyd],
         );
 
         $campaignFundingId = (int)$db->lastInsertId();
 
-        $db->executeStatement(<<<SQL
+        $db->executeStatement(
+            <<<SQL
          INSERT INTO Campaign_CampaignFunding (campaignfunding_id, campaign_id)
-         VALUES ($campaignFundingId, $campaignId);
-        SQL
+         VALUES (?, ?);
+        SQL,
+            [$campaignFundingId, $campaignId],
         );
 
         return compact('fundId', 'campaignFundingId');
