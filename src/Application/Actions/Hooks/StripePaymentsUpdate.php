@@ -330,7 +330,7 @@ class StripePaymentsUpdate extends Stripe
          * @var Charge $charge
          */
         $charge = $event->data->object;
-        $amountRefunded = $charge->amount_refunded; // int: pence.
+        $amountRefunded = $charge->amount_refunded; // int: pence. Total refunded so far.
 
         // Available status' (pending, succeeded, failed, canceled),
         // see: https://stripe.com/docs/api/refunds/object.
@@ -350,8 +350,29 @@ class StripePaymentsUpdate extends Stripe
             return $this->respond($response, new ActionPayload(204));
         }
 
+        $isFullRefundFollowingTipRefund = false;
+        if ($donation->getTipAmountFractional() === 0 && $donation->getTipRefundAmount()?->amountInPence() > 0) {
+            /**
+             * @var array{previous_attributes?: array{amount_refunded?: int}} $dataArray
+             * @psalm-suppress MixedMethodCall
+             * @mago-expect analysis:mixed-method-access
+             */
+            $dataArray = $event->data->toArray();
+            $previousAmountRefunded = $dataArray['previous_attributes']['amount_refunded'] ?? null;
+            $isFullRefundFollowingTipRefund =
+                $previousAmountRefunded === $donation->getTipRefundAmount()?->amountInPence()
+                && $charge->amount_refunded === $charge->amount_captured;
+        }
+
+        if ($isFullRefundFollowingTipRefund) {
+            $this->logger->notice(sprintf(
+                'Donation %s was refunded entirely following a tip refund',
+                $donation->getUuid(),
+            ));
+        }
+
         $isTipRefund = $donation->getTipAmountFractional() === $amountRefunded;
-        $isFullRefund = $donation->getAmountFractionalIncTip() === $amountRefunded;
+        $isFullRefund = $donation->getAmountFractionalIncTip() === $amountRefunded || $isFullRefundFollowingTipRefund;
         // If things disagree about the original captured amount, this is still uncharted
         // territory and we should refrain from processing. If that matches but there is an
         // over-refund, we'll want to notify the team but we know we are best off handling it
