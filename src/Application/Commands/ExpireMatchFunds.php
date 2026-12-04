@@ -59,11 +59,13 @@ class ExpireMatchFunds extends LockingCommand
         $donation = $this->donationRepository->findOneByUUID($donationUUID); // non locking, DB work is done.
         $paymentIntentId = $donation?->getTransactionId();
         if ($paymentIntentId !== null) {
+            \assert($donation !== null);
             $this->stripe->updatePaymentIntent(
                 $paymentIntentId,
                 [
                     'metadata' => [
-                        'matchedAmount' => '0.00',
+                        // Should always now be 0.00, but we read the same way as original calls for safety.
+                        'matchedAmount' => $donation->getFundingWithdrawalTotal(),
                         'matchingExpiredAt' => (new \DateTimeImmutable('now'))->format('Y-m-d H:i:s'),
                     ],
                 ]
