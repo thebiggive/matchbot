@@ -35,6 +35,7 @@ use MatchBot\Client\Campaign as CampaignClient;
 #[ORM\Entity(repositoryClass: CampaignRepository::class)]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
+#[ORM\Table(name: 'Campaign', options: ['stats_auto_recalc' => '0'])]
 class Campaign extends SalesforceReadProxy
 {
     use TimestampsTrait;
