@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MatchBot\Tests\Application\Commands;
 
 use MatchBot\Application\Commands\ExpireMatchFunds;
+use MatchBot\Client\StubStripeClient;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationService;
@@ -48,6 +49,8 @@ class ExpireMatchFundsTest extends TestCase
             Uuid::uuid4(),
             Uuid::uuid4(),
         ]);
+        // Stripe is stubbed here anyway, not checking the metadata sync in this test for now -> ok to return null.
+        $donationRepoProphecy->findOneByUUID(Argument::type(UuidInterface::class))->willReturn(null);
 
         $donationServiceProphecy = $this->prophesize(DonationService::class);
         $donationServiceProphecy->releaseMatchFundsInTransaction(Argument::type(UuidInterface::class))
@@ -74,7 +77,11 @@ class ExpireMatchFundsTest extends TestCase
         ObjectProphecy $donationRepoProphecy,
         ObjectProphecy $donationServiceProphecy
     ): ExpireMatchFunds {
-        $command = new ExpireMatchFunds($donationRepoProphecy->reveal(), $donationServiceProphecy->reveal());
+        $command = new ExpireMatchFunds(
+            $donationRepoProphecy->reveal(),
+            $donationServiceProphecy->reveal(),
+            new StubStripeClient(),
+        );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->setLogger(new NullLogger());
 
