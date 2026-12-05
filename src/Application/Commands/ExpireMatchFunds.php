@@ -7,6 +7,7 @@ namespace MatchBot\Application\Commands;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationService;
+use MatchBot\Domain\DonationStatus;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -60,6 +61,9 @@ class ExpireMatchFunds extends LockingCommand
         $paymentIntentId = $donation?->getTransactionId();
         if ($paymentIntentId !== null) {
             \assert($donation !== null);
+            if ($donation->getDonationStatus() !== DonationStatus::Pending) {
+                return;
+            }
             $this->stripe->updatePaymentIntent(
                 $paymentIntentId,
                 [

@@ -7,11 +7,11 @@ namespace MatchBot\Application\Actions\Donations;
 use Doctrine\ORM\EntityManagerInterface;
 use Laminas\Diactoros\Response\JsonResponse;
 use MatchBot\Application\Actions\Action;
-use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Settings;
 use MatchBot\Client\NotFoundException;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
+use MatchBot\Domain\DonationStatus;
 use MatchBot\Domain\Money;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -46,12 +46,22 @@ class RemoveMatchingExpecation extends Action
     {
         \assert(isset($args['donationId']));
 
-        $donation = null;
-
-        $this->entityManager->wrapInTransaction(function () use (&$donation, $args) {
+        $result = $this->entityManager->wrapInTransaction(function () use ($args, $response): Donation|Response {
             $donation = $this->donationRepository->findAndLockOneByUUID(Uuid::fromString($args['donationId']));
             if (!$donation) {
                 throw new NotFoundException();
+            }
+
+            if ($donation->getDonationStatus() !== DonationStatus::Pending) {
+                return $this->validationError(
+                    $response,
+                    sprintf(
+                        'Cannot remove matching expectation for donation %s in status %s',
+                        $donation->getUuid()->toString(),
+                        $donation->getDonationStatus()->value
+                    ),
+                    'Cannot remove matching expectation for non-pending donation'
+                );
             }
 
             $donation->setExpectedMatchAmount(Money::zero($donation->currency()));
@@ -64,13 +74,17 @@ class RemoveMatchingExpecation extends Action
                     $donation->getUuid()->toString()
                 )
             );
+
+            return $donation;
         });
 
-        \assert($donation !== null);
+        if ($result instanceof Response) {
+            return $result;
+        }
 
         return new JsonResponse([
             'status' => 'success',
-            'donation' => $donation->toFrontEndApiModel($this->enableNoReservationsMode),
+            'donation' => $result->toFrontEndApiModel($this->enableNoReservationsMode),
         ]);
     }
 }

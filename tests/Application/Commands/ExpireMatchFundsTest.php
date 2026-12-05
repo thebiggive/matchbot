@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace MatchBot\Tests\Application\Commands;
 
 use MatchBot\Application\Commands\ExpireMatchFunds;
+use MatchBot\Client\Stripe;
 use MatchBot\Client\StubStripeClient;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationService;
+use MatchBot\Domain\DonationStatus;
 use MatchBot\Tests\TestCase;
 use Prophecy\Argument;
 use Prophecy\Prophecy\ObjectProphecy;
@@ -68,6 +70,65 @@ class ExpireMatchFundsTest extends TestCase
         $this->assertSame(0, $commandTester->getStatusCode());
     }
 
+    public function testUpdatesStripeMetadataForPendingDonation(): void
+    {
+        $donation = TestCase::someDonation(transactionId: 'pi_test123');
+        $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+
+        $donationRepoProphecy = $this->prophesize(DonationRepository::class);
+        $donationRepoProphecy->findWithExpiredMatching(Argument::type(\DateTimeImmutable::class))->willReturn([
+            $donation->getUuid(),
+        ]);
+        $donationRepoProphecy->findOneByUUID($donation->getUuid())->willReturn($donation);
+
+        $donationServiceProphecy = $this->prophesize(DonationService::class);
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
+            ->shouldBeCalledOnce();
+
+        $stripeProphecy = $this->prophesize(Stripe::class);
+        $stripeProphecy->updatePaymentIntent('pi_test123', Argument::type('array'))
+            ->shouldBeCalledOnce();
+
+        $commandTester = new CommandTester($this->getCommand($donationRepoProphecy, $donationServiceProphecy, $stripeProphecy->reveal()));
+        $commandTester->execute([]);
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+    }
+
+    public function testSkipsStripeMetadataUpdateForCollectedDonation(): void
+    {
+        $donation = TestCase::someDonation(transactionId: 'pi_test123');
+        $donation->collectFromStripeCharge(
+            chargeId: 'ch_123',
+            totalPaidFractional: 10000,
+            transferId: 'tr_123',
+            cardBrand: null,
+            cardCountry: null,
+            originalFeeFractional: '100',
+            chargeCreationTimestamp: (new \DateTimeImmutable())->getTimestamp(),
+        );
+        $this->assertSame(DonationStatus::Collected, $donation->getDonationStatus());
+
+        $donationRepoProphecy = $this->prophesize(DonationRepository::class);
+        $donationRepoProphecy->findWithExpiredMatching(Argument::type(\DateTimeImmutable::class))->willReturn([
+            $donation->getUuid(),
+        ]);
+        $donationRepoProphecy->findOneByUUID($donation->getUuid())->willReturn($donation);
+
+        $donationServiceProphecy = $this->prophesize(DonationService::class);
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
+            ->shouldBeCalledOnce();
+
+        $stripeProphecy = $this->prophesize(Stripe::class);
+        $stripeProphecy->updatePaymentIntent(Argument::any(), Argument::any())
+            ->shouldNotBeCalled();
+
+        $commandTester = new CommandTester($this->getCommand($donationRepoProphecy, $donationServiceProphecy, $stripeProphecy->reveal()));
+        $commandTester->execute([]);
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+    }
+
     /**
      * @param ObjectProphecy<DonationRepository> $donationRepoProphecy
      * @param ObjectProphecy<DonationService> $donationServiceProphecy
@@ -75,12 +136,13 @@ class ExpireMatchFundsTest extends TestCase
      */
     private function getCommand(
         ObjectProphecy $donationRepoProphecy,
-        ObjectProphecy $donationServiceProphecy
+        ObjectProphecy $donationServiceProphecy,
+        ?Stripe $stripe = null,
     ): ExpireMatchFunds {
         $command = new ExpireMatchFunds(
             $donationRepoProphecy->reveal(),
             $donationServiceProphecy->reveal(),
-            new StubStripeClient(),
+            $stripe ?? new StubStripeClient(),
         );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->setLogger(new NullLogger());
