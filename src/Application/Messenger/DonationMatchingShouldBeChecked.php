@@ -21,6 +21,7 @@ class DonationMatchingShouldBeChecked implements MessageDeduplicationAwareInterf
         public string $retroMatchJobUuid,
         public \DateTimeImmutable $includesCampaignsClosedSince,
         public bool $areFinalDonations, // Implies responsibility for reporting the whole command's result.
+        public bool $redistributeFunds = true, // Whether, when final, to also move matching to higher priority funds.
     ) {
         foreach ($this->donationUuids as $uuid) {
             Assertion::uuid($uuid);

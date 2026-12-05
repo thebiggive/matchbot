@@ -69,7 +69,9 @@ class DonationMatchCheckHandler
 
         $donationRepository = $this->container->get(DonationRepository::class);
         $donations = $donationRepository->findByUuids($message->donationUuids);
+        $foundUuids = [];
         foreach ($donations as $donation) {
+            $foundUuids[] = $donation->getUuid()->toString();
             $amountAllocatedNumericString = $this->allocator->allocateMatchFunds($donation);
             $amountAllocated = new Number($amountAllocatedNumericString);
 
@@ -81,6 +83,15 @@ class DonationMatchCheckHandler
                 $totalNewMatching = $totalNewMatching->add(num: $amountAllocated, scale: 2);
                 $campaignIds[] = $donation->getCampaign()->getId();
             }
+
+            $this->logCheckedDonation($donation, $amountAllocatedNumericString);
+        }
+
+        $missingUuids = array_diff($message->donationUuids, $foundUuids);
+        if ($missingUuids !== []) {
+            $this->logger->warning(
+                'Retro match check could not find ' . count($missingUuids) . ' donations: ' . implode(', ', $missingUuids)
+            );
         }
 
         $this->addToStats(
@@ -92,9 +103,38 @@ class DonationMatchCheckHandler
 
         if ($message->areFinalDonations) {
             $this->reportStats($message);
-            $this->redistributeFunds();
+            if ($message->redistributeFunds) {
+                $this->redistributeFunds();
+            }
             $this->syncFundUsage($message);
         }
+    }
+
+    /**
+     * Logs the outcome of the check for every donation, with extra detail (and a higher log level) for those that are
+     * still not fully matched, to help understand why.
+     *
+     * @param numeric-string $amountNewlyAllocated
+     */
+    private function logCheckedDonation(Donation $donation, string $amountNewlyAllocated): void
+    {
+        $details = sprintf(
+            'donation %s (campaign ID %s, status %s): amount %s, matched total %s, newly allocated %s',
+            $donation->getUuid()->toString(),
+            (string) $donation->getCampaign()->getId(),
+            $donation->getDonationStatus()->value,
+            $donation->getAmount(),
+            $donation->getFundingWithdrawalTotal(),
+            $amountNewlyAllocated,
+        );
+
+        if ($donation->isFullyMatched()) {
+            $this->logger->info('Retro match check: fully matched ' . $details);
+
+            return;
+        }
+
+        $this->logger->warning('Retro match check: NOT fully matched ' . $details);
     }
 
     /**

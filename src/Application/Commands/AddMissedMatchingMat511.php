@@ -16,7 +16,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\RoutableMessageBus;
 
 #[AsCommand(
-    name: 'matchbot:add-missed-mattching',
+    name: 'matchbot:add-missed-matching',
     description: 'Where possible, restore match funding erenously removed from donations due to race condition bug MAT-511'
 )]
 class AddMissedMatchingMat511 extends LockingCommand
@@ -62,6 +62,8 @@ class AddMissedMatchingMat511 extends LockingCommand
                 retroMatchJobUuid: $jobId->toString(),
                 includesCampaignsClosedSince: $afterCC2026,
                 areFinalDonations: $chunkIndex === count($uuidChunks) - 1,
+                // Redistribution would affect more funds than we'd ideally touch before campaign close.
+                redistributeFunds: false,
             )));
         }
 
