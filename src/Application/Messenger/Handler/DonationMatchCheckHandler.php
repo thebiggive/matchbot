@@ -11,11 +11,14 @@ use MatchBot\Application\Matching\MatchFundsRedistributor;
 use MatchBot\Application\Messenger\DonationMatchingShouldBeChecked;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Messenger\FundTotalUpdated;
+use MatchBot\Client\Stripe;
+use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\Fund;
 use MatchBot\Domain\FundRepository;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
+use Stripe\Exception\ApiErrorException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\RoutableMessageBus;
@@ -28,6 +31,9 @@ use Symfony\Component\Notifier\Message\ChatMessage;
 /**
  * Deal with donation re-check message jobs (@see DonationMatchingShouldBeChecked)
  * from @see RetrospectivelyMatch
+ *
+ * TODO MAT-511: remove the UnusedProperty suppression when redistribution is restored in `__invoke()`.
+ * @psalm-suppress UnusedProperty
  */
 #[AsMessageHandler]
 class DonationMatchCheckHandler
@@ -43,6 +49,7 @@ class DonationMatchCheckHandler
         private readonly MatchFundsRedistributor $matchFundsRedistributor,
         private readonly \Redis $redis,
         private readonly RoutableMessageBus $bus,
+        private readonly Stripe $stripe,
         private readonly ContainerInterface $container, // apparently at the time this is constructed in tests
         // the container isn't ready to give us a donation or fund repo, so taking a ref to the container
         // instead and getting the repository inside __invoke etc.
@@ -65,17 +72,29 @@ class DonationMatchCheckHandler
 
         $donationRepository = $this->container->get(DonationRepository::class);
         $donations = $donationRepository->findByUuids($message->donationUuids);
+        $foundUuids = [];
         foreach ($donations as $donation) {
+            $foundUuids[] = $donation->getUuid()->toString();
             $amountAllocatedNumericString = $this->allocator->allocateMatchFunds($donation);
             $amountAllocated = new Number($amountAllocatedNumericString);
 
             if ($amountAllocated > new Number('0.00')) {
                 $this->entityManager->flush();
                 $this->bus->dispatch(DonationUpserted::fromDonationEnveloped($donation));
+                $this->updateStripeMetadata($donation);
                 $numWithMatchingAllocated++;
                 $totalNewMatching = $totalNewMatching->add(num: $amountAllocated, scale: 2);
                 $campaignIds[] = $donation->getCampaign()->getId();
             }
+
+            $this->logCheckedDonation($donation, $amountAllocatedNumericString);
+        }
+
+        $missingUuids = array_diff($message->donationUuids, $foundUuids);
+        if ($missingUuids !== []) {
+            $this->logger->warning(
+                'Retro match check could not find ' . count($missingUuids) . ' donations: ' . implode(', ', $missingUuids)
+            );
         }
 
         $this->addToStats(
@@ -87,8 +106,64 @@ class DonationMatchCheckHandler
 
         if ($message->areFinalDonations) {
             $this->reportStats($message);
-            $this->redistributeFunds();
+            // TODO MAT-511: temporarily disabled as redistribution would affect more funds than we'd ideally touch
+            // before the current campaign closes. Restore this line before the end of the current campaign.
+            // $this->redistributeFunds();
             $this->syncFundUsage($message);
+        }
+    }
+
+    /**
+     * Logs the outcome of the check for every donation, with extra detail (and a higher log level) for those that are
+     * still not fully matched, to help understand why.
+     *
+     * @param numeric-string $amountNewlyAllocated
+     */
+    private function logCheckedDonation(Donation $donation, string $amountNewlyAllocated): void
+    {
+        $details = sprintf(
+            'donation %s (campaign ID %s, status %s): amount %s, matched total %s, newly allocated %s',
+            $donation->getUuid()->toString(),
+            (string) $donation->getCampaign()->getId(),
+            $donation->getDonationStatus()->value,
+            $donation->getAmount(),
+            $donation->getFundingWithdrawalTotal(),
+            $amountNewlyAllocated,
+        );
+
+        if ($donation->isFullyMatched()) {
+            $this->logger->info('Retro match check: fully matched ' . $details);
+
+            return;
+        }
+
+        $this->logger->warning('Retro match check: NOT fully matched ' . $details);
+    }
+
+    /**
+     * Retrospective matching applies to donations that have already been confirmed / collected, so the `matchedAmount`
+     * Stripe metadata set earlier in the donation's life is out of date once we add matching.
+     *
+     * A failure here must not fail the whole message: matching is already committed and the stats need to be recorded.
+     */
+    private function updateStripeMetadata(Donation $donation): void
+    {
+        $paymentIntentId = $donation->getTransactionId();
+        if ($paymentIntentId === null) {
+            return;
+        }
+
+        try {
+            $this->stripe->updatePaymentIntent($paymentIntentId, [
+                'metadata' => [
+                    'matchedAmount' => $donation->getFundingWithdrawalTotal(),
+                ],
+            ]);
+        } catch (ApiErrorException $exception) {
+            $this->logger->error(
+                'Could not update Stripe matchedAmount metadata for donation ' . $donation->getUuid()->toString()
+                . ': ' . $exception->getMessage()
+            );
         }
     }
 
@@ -153,7 +228,13 @@ class DonationMatchCheckHandler
 
     /**
      * Moves any matches to higher priority funding if possible.
+     *
+     * TODO MAT-511: currently unused while the call in `__invoke()` is commented out; remove the suppressions when
+     * it is restored.
+     *
+     * @psalm-suppress UnusedMethod
      */
+    // @phpstan-ignore method.unused
     private function redistributeFunds(): void
     {
         [$numberChecked, $donationsAmended] = $this->matchFundsRedistributor->redistributeMatchFunds();
@@ -164,8 +245,12 @@ class DonationMatchCheckHandler
     {
         $fundRepository = $this->container->get(FundRepository::class);
         // We want to include funds related to all campaigns in the scope of the retro match.
+
+        $now = new \DateTimeImmutable('now');
+        $closedBeforeDate = max($now, $message->includesCampaignsClosedSince);
+
         $funds = $fundRepository->findForCampaignsClosedSince(
-            closedBeforeDate: new \DateTimeImmutable('now'),
+            closedBeforeDate: $closedBeforeDate,
             closedSinceDate: $message->includesCampaignsClosedSince,
         );
         /** @var Fund[] $fundsQueuedToPush */
