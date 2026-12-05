@@ -10,6 +10,7 @@ use MatchBot\Application\LazyAssertionException;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Settings;
 use MatchBot\Client\NotFoundException;
+use MatchBot\Domain\DomainException\ExpectedMatchFundsNotFound;
 use MatchBot\Domain\DomainException\PaymentIntentNotSucceeded;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
@@ -166,6 +167,14 @@ EOF
             $this->logger->log(level: $level, message: $message);
 
             throw new HttpBadRequestException($request, $message);
+        }
+
+        if ($donation->hasExpectedMatchingReserved()) {
+            try {
+                $donation->extendReservationFrom($this->clock->now());
+            } catch (ExpectedMatchFundsNotFound) {
+                // If expected match funds were not reserved (e.g. in no-reservations mode), do not fail confirm.
+            }
         }
 
         $paymentIntentId = $donation->getTransactionId();

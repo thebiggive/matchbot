@@ -64,6 +64,9 @@ class ExpireMatchFunds extends LockingCommand
             if ($donation->getDonationStatus() !== DonationStatus::Pending) {
                 return;
             }
+            if ($donation->fundsReservedUntil !== null && $donation->fundsReservedUntil >= new \DateTimeImmutable('now')) {
+                return;
+            }
             $this->stripe->updatePaymentIntent(
                 $paymentIntentId,
                 [
