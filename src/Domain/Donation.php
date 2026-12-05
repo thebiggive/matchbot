@@ -41,7 +41,7 @@ use function sprintf;
 #[ORM\Index(name: 'fundsReservedUntil', columns: ['fundsReservedUntil'])]
 #[ORM\Entity(repositoryClass: DoctrineDonationRepository::class)]
 #[ORM\HasLifecycleCallbacks]
-#[ORM\Table(name: 'Donation', options: ['stats_auto_recalc' => '0'])]
+#[ORM\Table(name: 'Donation', options: ['stats_auto_recalc' => '0'])] // Make stats work manual to avoid slowdowns when busy.
 class Donation extends SalesforceWriteProxy
 {
     use TimestampsTrait;
