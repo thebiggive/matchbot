@@ -59,6 +59,7 @@ class ConfirmTest extends TestCase
     /** @var ObjectProphecy<Stripe>  */
     private ObjectProphecy $stripeProphecy;
     private bool $donationIsCancelled = false;
+    private ?Donation $createdDonation = null;
 
     /** @var ObjectProphecy<EntityManagerInterface>  */
     private ObjectProphecy $entityManagerProphecy;
@@ -155,6 +156,10 @@ class ConfirmTest extends TestCase
         $this->assertSame(
             ['paymentIntent' => ['status' => 'requires_action', 'client_secret' => 'some_client_secret']],
             \json_decode($response->getBody()->getContents(), true)
+        );
+        $this->assertEquals(
+            new \DateTimeImmutable('2025-01-01 00:05:00'),
+            $this->createdDonation?->fundsReservedUntil,
         );
     }
 
@@ -509,6 +514,8 @@ class ConfirmTest extends TestCase
                 if ($testCase->donationIsCancelled) {
                     $donation->cancel();
                 }
+
+                $testCase->createdDonation = $donation;
 
                 return $donation;
             });

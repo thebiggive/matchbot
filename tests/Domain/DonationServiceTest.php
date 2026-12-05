@@ -57,6 +57,7 @@ use Stripe\PaymentIntent;
 use Stripe\PaymentMethod;
 use Stripe\Refund;
 use Stripe\StripeObject;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\RoutableMessageBus;
@@ -235,6 +236,7 @@ class DonationServiceTest extends TestCase
         ?ObjectProphecy $campaignRepoProphecy = null,
         ?ObjectProphecy $campaignServiceProphecy = null,
         ?ObjectProphecy $allocatorProphecy = null,
+        ?ClockInterface $clock = null,
     ): DonationService {
         if ($withAlwaysCrashingEntityManager) {
             /**
@@ -269,7 +271,7 @@ class DonationServiceTest extends TestCase
             stripe: $this->stripeProphecy->reveal(),
             matchingAdapter: $this->prophesize(Adapter::class)->reveal(),
             chatter: $this->chatterProphecy->reveal(),
-            clock: new MockClock(new \DateTimeImmutable('2025-01-01')),
+            clock: $clock ?? new MockClock(new \DateTimeImmutable('2025-01-01')),
             creationRateLimiterFactory: $stubRateLimiter,
             donorAccountRepository: $this->donorAccountRepoProphecy->reveal(),
             bus: $this->busProphecy->reveal(),
@@ -859,5 +861,58 @@ class DonationServiceTest extends TestCase
         $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
 
         $this->assertStringContainsString('Refusing to release match funds for donation', $logger->logString);
+    }
+
+    public function testReleaseMatchFundsInTransactionRefusesToReleaseForPendingDonationWithActiveReservation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2025-01-01 12:05:00'));
+        $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds(Argument::any())
+            ->shouldNotBeCalled();
+
+        $this->entityManagerProphecy->flush()->shouldNotBeCalled();
+
+        $logger = new TestLogger();
+        $this->sut = $this->getDonationService(
+            logger: $logger,
+            allocatorProphecy: $allocatorProphecy,
+            clock: new MockClock(new \DateTimeImmutable('2025-01-01 12:00:00')),
+        );
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+
+        $this->assertStringContainsString('Refusing to release match funds for donation', $logger->logString);
+        $this->assertStringContainsString('reservation extended until', $logger->logString);
+    }
+
+    public function testReleaseMatchFundsInTransactionReleasesForPendingDonationWithExpiredReservation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2025-01-01 11:55:00'));
+        $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalledOnce();
+
+        $this->sut = $this->getDonationService(
+            allocatorProphecy: $allocatorProphecy,
+            clock: new MockClock(new \DateTimeImmutable('2025-01-01 12:00:00')),
+        );
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
     }
 }
