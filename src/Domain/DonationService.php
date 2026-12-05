@@ -902,6 +902,17 @@ class DonationService
                 return;
             }
 
+            if ($donation->getDonationStatus() === DonationStatus::Pending) {
+                if ($donation->fundsReservedUntil !== null && $donation->fundsReservedUntil >= $this->clock->now()) {
+                    $this->logger->info(sprintf(
+                        'Refusing to release match funds for donation %s: reservation extended until %s',
+                        $donationId->toString(),
+                        $donation->fundsReservedUntil->format(\DateTimeInterface::ATOM),
+                    ));
+                    return;
+                }
+            }
+
             $this->allocator->releaseMatchFunds($donation);
 
             $this->entityManager->flush();
