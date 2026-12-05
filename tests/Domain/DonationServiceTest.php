@@ -733,4 +733,131 @@ class DonationServiceTest extends TestCase
 
         $this->assertSame(DonationStatus::Cancelled, $donation->getDonationStatus());
     }
+
+    public function testReleaseMatchFundsInTransactionReleasesForPendingDonation(): void
+    {
+        $donation = TestCase::someDonation();
+        $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalledOnce();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+    }
+
+    public function testReleaseMatchFundsInTransactionReleasesForCancelledDonation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->cancel();
+        $this->assertSame(DonationStatus::Cancelled, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalledOnce();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+    }
+
+    public function testReleaseMatchFundsInTransactionReleasesForReversedDonation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->recordRefundAt(new \DateTimeImmutable());
+        $this->assertSame(DonationStatus::Refunded, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds($donation)
+            ->shouldBeCalledOnce();
+
+        $this->entityManagerProphecy->flush()->shouldBeCalledOnce();
+
+        $this->sut = $this->getDonationService(allocatorProphecy: $allocatorProphecy);
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+    }
+
+    public function testReleaseMatchFundsInTransactionRefusesToReleaseForCollectedDonation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->collectFromStripeCharge(
+            chargeId: 'ch_123',
+            totalPaidFractional: 10000,
+            transferId: 'tr_123',
+            cardBrand: null,
+            cardCountry: null,
+            originalFeeFractional: '100',
+            chargeCreationTimestamp: (new \DateTimeImmutable())->getTimestamp(),
+        );
+        $this->assertSame(DonationStatus::Collected, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds(Argument::any())
+            ->shouldNotBeCalled();
+
+        $this->entityManagerProphecy->flush()->shouldNotBeCalled();
+
+        $logger = new TestLogger();
+        $this->sut = $this->getDonationService(logger: $logger, allocatorProphecy: $allocatorProphecy);
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+
+        $this->assertStringContainsString('Refusing to release match funds for donation', $logger->logString);
+    }
+
+    public function testReleaseMatchFundsInTransactionRefusesToReleaseForPaidDonation(): void
+    {
+        $donation = TestCase::someDonation();
+        $donation->collectFromStripeCharge(
+            chargeId: 'ch_123',
+            totalPaidFractional: 10000,
+            transferId: 'tr_123',
+            cardBrand: null,
+            cardCountry: null,
+            originalFeeFractional: '100',
+            chargeCreationTimestamp: (new \DateTimeImmutable())->getTimestamp(),
+        );
+        $donation->recordPayout('po_123', new \DateTimeImmutable());
+        $this->assertSame(DonationStatus::Paid, $donation->getDonationStatus());
+
+        $this->entityManagerProphecy->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
+        $this->donationRepoProphecy->findAndLockOneByUUID($donation->getUuid())
+            ->willReturn($donation);
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->releaseMatchFunds(Argument::any())
+            ->shouldNotBeCalled();
+
+        $this->entityManagerProphecy->flush()->shouldNotBeCalled();
+
+        $logger = new TestLogger();
+        $this->sut = $this->getDonationService(logger: $logger, allocatorProphecy: $allocatorProphecy);
+        $this->sut->releaseMatchFundsInTransaction($donation->getUuid());
+
+        $this->assertStringContainsString('Refusing to release match funds for donation', $logger->logString);
+    }
 }

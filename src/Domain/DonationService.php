@@ -890,6 +890,18 @@ class DonationService
             $donation = $this->donationRepository->findAndLockOneByUUID($donationId);
             Assertion::notNull($donation);
 
+            if (
+                !in_array($donation->getDonationStatus(), [DonationStatus::Pending, DonationStatus::Cancelled], true)
+                && !$donation->getDonationStatus()->isReversed()
+            ) {
+                $this->logger->info(sprintf(
+                    'Refusing to release match funds for donation %s with status %s',
+                    $donationId->toString(),
+                    $donation->getDonationStatus()->value,
+                ));
+                return;
+            }
+
             $this->allocator->releaseMatchFunds($donation);
 
             $this->entityManager->flush();
