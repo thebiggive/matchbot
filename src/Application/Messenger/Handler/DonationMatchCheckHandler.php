@@ -11,11 +11,14 @@ use MatchBot\Application\Matching\MatchFundsRedistributor;
 use MatchBot\Application\Messenger\DonationMatchingShouldBeChecked;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Messenger\FundTotalUpdated;
+use MatchBot\Client\Stripe;
+use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\Fund;
 use MatchBot\Domain\FundRepository;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
+use Stripe\Exception\ApiErrorException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\RoutableMessageBus;
@@ -43,6 +46,7 @@ class DonationMatchCheckHandler
         private readonly MatchFundsRedistributor $matchFundsRedistributor,
         private readonly \Redis $redis,
         private readonly RoutableMessageBus $bus,
+        private readonly Stripe $stripe,
         private readonly ContainerInterface $container, // apparently at the time this is constructed in tests
         // the container isn't ready to give us a donation or fund repo, so taking a ref to the container
         // instead and getting the repository inside __invoke etc.
@@ -72,6 +76,7 @@ class DonationMatchCheckHandler
             if ($amountAllocated > new Number('0.00')) {
                 $this->entityManager->flush();
                 $this->bus->dispatch(DonationUpserted::fromDonationEnveloped($donation));
+                $this->updateStripeMetadata($donation);
                 $numWithMatchingAllocated++;
                 $totalNewMatching = $totalNewMatching->add(num: $amountAllocated, scale: 2);
                 $campaignIds[] = $donation->getCampaign()->getId();
@@ -89,6 +94,33 @@ class DonationMatchCheckHandler
             $this->reportStats($message);
             $this->redistributeFunds();
             $this->syncFundUsage($message);
+        }
+    }
+
+    /**
+     * Retrospective matching applies to donations that have already been confirmed / collected, so the `matchedAmount`
+     * Stripe metadata set earlier in the donation's life is out of date once we add matching.
+     *
+     * A failure here must not fail the whole message: matching is already committed and the stats need to be recorded.
+     */
+    private function updateStripeMetadata(Donation $donation): void
+    {
+        $paymentIntentId = $donation->getTransactionId();
+        if ($paymentIntentId === null) {
+            return;
+        }
+
+        try {
+            $this->stripe->updatePaymentIntent($paymentIntentId, [
+                'metadata' => [
+                    'matchedAmount' => $donation->getFundingWithdrawalTotal(),
+                ],
+            ]);
+        } catch (ApiErrorException $exception) {
+            $this->logger->error(
+                'Could not update Stripe matchedAmount metadata for donation ' . $donation->getUuid()->toString()
+                . ': ' . $exception->getMessage()
+            );
         }
     }
 

@@ -10,6 +10,7 @@ use MatchBot\Application\Matching\Allocator;
 use MatchBot\Application\Matching\MatchFundsRedistributor;
 use MatchBot\Application\Messenger\DonationMatchingShouldBeChecked;
 use MatchBot\Application\Messenger\Handler\DonationMatchCheckHandler;
+use MatchBot\Client\Stripe;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\FundRepository;
 use MatchBot\Tests\TestCase;
@@ -18,6 +19,8 @@ use Prophecy\PhpUnit\ProphecyTrait;
 use Psr\Container\ContainerInterface;
 use Psr\Log\NullLogger;
 use Ramsey\Uuid\Uuid;
+use Stripe\Exception\ApiConnectionException;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\RoutableMessageBus;
 use Symfony\Component\Notifier\ChatterInterface;
 
@@ -90,9 +93,66 @@ class DonationMatchCheckHandlerTest extends TestCase
             matchFundsRedistributor: $redistributorProphecy->reveal(),
             redis: $redisProphecy->reveal(),
             bus: $this->prophesize(RoutableMessageBus::class)->reveal(),
+            stripe: $this->prophesize(Stripe::class)->reveal(),
             container: $containerProphecy->reveal(),
         );
 
+        $handler($message);
+    }
+
+    public function testItUpdatesStripeMetadataForNewlyMatchedDonationsAndToleratesStripeErrors(): void
+    {
+        $jobUuid = (string) Uuid::uuid4();
+        $donationUuid = (string) Uuid::uuid4();
+
+        $message = new DonationMatchingShouldBeChecked(
+            donationUuids: [$donationUuid],
+            retroMatchJobUuid: $jobUuid,
+            includesCampaignsClosedSince: new \DateTimeImmutable('2026-01-01 00:00:00'),
+            areFinalDonations: false,
+        );
+
+        $campaign = self::someCampaign(isMatched: true);
+        $campaign->setId(42);
+        $donation = self::someDonation(uuid: Uuid::fromString($donationUuid), campaign: $campaign);
+        $donation->setTransactionId('pi_test_123');
+
+        $donationRepoProphecy = $this->prophesize(DonationRepository::class);
+        $donationRepoProphecy->findByUuids([$donationUuid])->willReturn([$donation]);
+        $containerProphecy = $this->prophesize(ContainerInterface::class);
+        $containerProphecy->get(DonationRepository::class)->willReturn($donationRepoProphecy->reveal());
+
+        $allocatorProphecy = $this->prophesize(Allocator::class);
+        $allocatorProphecy->allocateMatchFunds($donation)->willReturn('1.00');
+
+        $stripeProphecy = $this->prophesize(Stripe::class);
+        $stripeProphecy->updatePaymentIntent(
+            'pi_test_123',
+            ['metadata' => ['matchedAmount' => $donation->getFundingWithdrawalTotal()]],
+        )->shouldBeCalledOnce()->willThrow(new ApiConnectionException('Stripe unavailable'));
+
+        $redisProphecy = $this->prophesize(\Redis::class);
+        $redisProphecy->sAdd(Argument::cetera())->willReturn(1);
+        $redisProphecy->incrBy(Argument::cetera())->willReturn(1);
+        $redisProphecy->expire(Argument::cetera())->willReturn(true);
+
+        $busProphecy = $this->prophesize(RoutableMessageBus::class);
+        $busProphecy->dispatch(Argument::type(Envelope::class), Argument::cetera())->willReturnArgument();
+
+        $handler = new DonationMatchCheckHandler(
+            allocator: $allocatorProphecy->reveal(),
+            chatter: $this->prophesize(ChatterInterface::class)->reveal(),
+            entityManager: $this->prophesize(EntityManagerInterface::class)->reveal(),
+            environment: Environment::Test,
+            logger: new NullLogger(),
+            matchFundsRedistributor: $this->prophesize(MatchFundsRedistributor::class)->reveal(),
+            redis: $redisProphecy->reveal(),
+            bus: $busProphecy->reveal(),
+            stripe: $stripeProphecy->reveal(),
+            container: $containerProphecy->reveal(),
+        );
+
+        // Should not throw despite the Stripe error: matching is already committed.
         $handler($message);
     }
 }

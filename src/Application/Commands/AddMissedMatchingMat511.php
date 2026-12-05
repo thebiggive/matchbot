@@ -39,13 +39,15 @@ class AddMissedMatchingMat511 extends LockingCommand
 
         /** @var string[] $uuids */
         $uuids = $this->connection->executeQuery(<<<'SQL'
-                SELECT DISTINCT Donation.uuid 
+                SELECT Donation.uuid 
                 FROM FundingWithdrawal 
                 JOIN Donation ON FundingWithdrawal.donation_id = Donation.id 
                 WHERE releasedAt IS NOT NULL
                 AND Donation.createdAt >= '2026-12-01 12:00:00' 
                 AND Donation.expectedMatchAmount_amountInPence > 0 
-                AND Donation.donationStatus IN ('Collected', 'Paid') ORDER BY paymentCard_country
+                AND Donation.donationStatus IN ('Collected', 'Paid')
+                GROUP BY Donation.id
+                ORDER BY Donation.paymentCard_country, Donation.id
                 LIMIT 100
                 SQL
         )->fetchFirstColumn();
