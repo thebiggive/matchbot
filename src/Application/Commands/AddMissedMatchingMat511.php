@@ -62,8 +62,6 @@ class AddMissedMatchingMat511 extends LockingCommand
                 retroMatchJobUuid: $jobId->toString(),
                 includesCampaignsClosedSince: $afterCC2026,
                 areFinalDonations: $chunkIndex === count($uuidChunks) - 1,
-                // Redistribution would affect more funds than we'd ideally touch before campaign close.
-                redistributeFunds: false,
             )));
         }
 

@@ -31,6 +31,9 @@ use Symfony\Component\Notifier\Message\ChatMessage;
 /**
  * Deal with donation re-check message jobs (@see DonationMatchingShouldBeChecked)
  * from @see RetrospectivelyMatch
+ *
+ * TODO MAT-511: remove the UnusedProperty suppression when redistribution is restored in `__invoke()`.
+ * @psalm-suppress UnusedProperty
  */
 #[AsMessageHandler]
 class DonationMatchCheckHandler
@@ -103,9 +106,9 @@ class DonationMatchCheckHandler
 
         if ($message->areFinalDonations) {
             $this->reportStats($message);
-            if ($message->redistributeFunds) {
-                $this->redistributeFunds();
-            }
+            // TODO MAT-511: temporarily disabled as redistribution would affect more funds than we'd ideally touch
+            // before the current campaign closes. Restore this line before the end of the current campaign.
+            // $this->redistributeFunds();
             $this->syncFundUsage($message);
         }
     }
@@ -225,7 +228,13 @@ class DonationMatchCheckHandler
 
     /**
      * Moves any matches to higher priority funding if possible.
+     *
+     * TODO MAT-511: currently unused while the call in `__invoke()` is commented out; remove the suppressions when
+     * it is restored.
+     *
+     * @psalm-suppress UnusedMethod
      */
+    // @phpstan-ignore method.unused
     private function redistributeFunds(): void
     {
         [$numberChecked, $donationsAmended] = $this->matchFundsRedistributor->redistributeMatchFunds();

@@ -91,11 +91,6 @@ class AddMissedMatchingMat511Test extends IntegrationTest
         $finalMessages = array_filter($this->dispatchedMessages, static fn($m) => $m->areFinalDonations);
         $this->assertCount(1, $finalMessages);
 
-        // assert - redistribution would touch more funds than we want before campaign close, so it's skipped.
-        foreach ($this->dispatchedMessages as $queuedMessage) {
-            $this->assertFalse($queuedMessage->redistributeFunds);
-        }
-
         // assert - Stripe metadata is brought back in line with the restored matching.
         $this->stripePaymentIntentsProphecy->update(
             $donation->getTransactionId(),
