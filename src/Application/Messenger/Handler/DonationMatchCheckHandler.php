@@ -164,8 +164,12 @@ class DonationMatchCheckHandler
     {
         $fundRepository = $this->container->get(FundRepository::class);
         // We want to include funds related to all campaigns in the scope of the retro match.
+
+        $now = new \DateTimeImmutable('now');
+        $closedBeforeDate = max($now, $message->includesCampaignsClosedSince);
+
         $funds = $fundRepository->findForCampaignsClosedSince(
-            closedBeforeDate: new \DateTimeImmutable('now'),
+            closedBeforeDate: $closedBeforeDate,
             closedSinceDate: $message->includesCampaignsClosedSince,
         );
         /** @var Fund[] $fundsQueuedToPush */
