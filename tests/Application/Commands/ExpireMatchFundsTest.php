@@ -129,6 +129,32 @@ class ExpireMatchFundsTest extends TestCase
         $this->assertSame(0, $commandTester->getStatusCode());
     }
 
+    public function testSkipsStripeMetadataUpdateForPendingDonationWithActiveReservation(): void
+    {
+        $donation = TestCase::someDonation(transactionId: 'pi_test123');
+        $donation->reserveFundsUntil((new \DateTimeImmutable('now'))->modify('+5 minutes'));
+        $this->assertSame(DonationStatus::Pending, $donation->getDonationStatus());
+
+        $donationRepoProphecy = $this->prophesize(DonationRepository::class);
+        $donationRepoProphecy->findWithExpiredMatching(Argument::type(\DateTimeImmutable::class))->willReturn([
+            $donation->getUuid(),
+        ]);
+        $donationRepoProphecy->findOneByUUID($donation->getUuid())->willReturn($donation);
+
+        $donationServiceProphecy = $this->prophesize(DonationService::class);
+        $donationServiceProphecy->releaseMatchFundsInTransaction($donation->getUuid())
+            ->shouldBeCalledOnce();
+
+        $stripeProphecy = $this->prophesize(Stripe::class);
+        $stripeProphecy->updatePaymentIntent(Argument::any(), Argument::any())
+            ->shouldNotBeCalled();
+
+        $commandTester = new CommandTester($this->getCommand($donationRepoProphecy, $donationServiceProphecy, $stripeProphecy->reveal()));
+        $commandTester->execute([]);
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+    }
+
     /**
      * @param ObjectProphecy<DonationRepository> $donationRepoProphecy
      * @param ObjectProphecy<DonationService> $donationServiceProphecy
