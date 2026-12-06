@@ -91,8 +91,7 @@ class RetrospectivelyMatchCommandTest extends IntegrationTest
 
         $expectedConsumerFullLogs = [
             'Retrospectively matched 1 of 1 donations. £250.00 total new matching, across 1 campaigns.',
-            // TODO MAT-511: redistribution is temporarily disabled in the handler. Restore this line with it.
-            // 'Checked 0 donations and redistributed matching for 0',
+            'Checked 0 donations and redistributed matching for 0',
             '{class} was handled successfully (acknowledging to transport).',
             'Stopping worker.', // test worker only does 1 message then exits.
         ];

@@ -84,8 +84,7 @@ class DonationMatchCheckHandlerTest extends TestCase
         $redisProphecy->sCard("retro-match-{$jobUuid}-campaignIdsWithChanges")->willReturn(0)->shouldBeCalledOnce();
 
         $redistributorProphecy = $this->prophesize(MatchFundsRedistributor::class);
-        // TODO MAT-511: redistribution is temporarily disabled in the handler. Restore `->shouldBeCalledOnce()` with it.
-        $redistributorProphecy->redistributeMatchFunds()->willReturn([0, 0]);
+        $redistributorProphecy->redistributeMatchFunds()->willReturn([0, 0])->shouldBeCalledOnce();
 
         $handler = new DonationMatchCheckHandler(
             allocator: $allocatorProphecy->reveal(),
