@@ -85,11 +85,10 @@ class AddMissedMatchingMat511Test extends IntegrationTest
         // act
         $this->runCommand();
 
-        // assert - the command queued exactly this donation, as the final message of its job.
+        // assert - the command queued exactly this donation
         $queuedUuids = $this->queuedUuids();
         $this->assertContains($donation->getUuid()->toString(), $queuedUuids);
-        $finalMessages = array_filter($this->dispatchedMessages, static fn($m) => $m->areFinalDonations);
-        $this->assertCount(1, $finalMessages);
+        $this->assertCount(1, $this->dispatchedMessages);
 
         // assert - Stripe metadata is brought back in line with the restored matching.
         $this->stripePaymentIntentsProphecy->update(
@@ -199,6 +198,7 @@ class AddMissedMatchingMat511Test extends IntegrationTest
         $command = new AddMissedMatchingMat511(
             connection: $this->getService(Connection::class),
             bus: $this->messageBusProphecy->reveal(),
+            redis: $this->getService(\Redis::class),
         );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->setLogger(new NullLogger());

@@ -104,7 +104,9 @@ class DonationMatchCheckHandler
             penceAllocated: (int) (string) $totalNewMatching->mul(new Number(100)),
         );
 
-        if ($message->areFinalDonations) {
+        $remainingChunks = $this->redis->decr($this->keyForStat('remainingChunks', $message));
+
+        if ($remainingChunks === 0) {
             $this->reportStats($message);
             // TODO MAT-511: temporarily disabled as redistribution would affect more funds than we'd ideally touch
             // before the current campaign closes. Restore this line before the end of the current campaign.
@@ -279,7 +281,7 @@ class DonationMatchCheckHandler
      */
     private function expireStatsEventually(DonationMatchingShouldBeChecked $message): void
     {
-        foreach (['checkedDonationUuids', 'numAllocated', 'penceAllocated', 'campaignIdsWithChanges'] as $type) {
+        foreach (['checkedDonationUuids', 'numAllocated', 'penceAllocated', 'campaignIdsWithChanges', 'remainingChunks'] as $type) {
             $this->redis->expire($this->keyForStat($type, $message), self::MAX_STAT_SECONDS);
         }
     }

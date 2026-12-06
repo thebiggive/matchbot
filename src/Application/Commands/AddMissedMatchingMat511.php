@@ -24,6 +24,7 @@ class AddMissedMatchingMat511 extends LockingCommand
     public function __construct(
         private Connection $connection,
         private RoutableMessageBus $bus,
+        private \Redis $redis,
     ) {
         parent::__construct();
     }
@@ -56,13 +57,18 @@ class AddMissedMatchingMat511 extends LockingCommand
 
         $jobId = Uuid::uuid4();
         $uuidChunks = array_chunk($uuids, 10);
-        foreach ($uuidChunks as $chunkIndex => $chunkUuids) {
-            $this->bus->dispatch(new Envelope(new DonationMatchingShouldBeChecked(
-                donationUuids: $chunkUuids,
-                retroMatchJobUuid: $jobId->toString(),
-                includesCampaignsClosedSince: $afterCC2026,
-                areFinalDonations: $chunkIndex === count($uuidChunks) - 1,
-            )));
+        $totalChunks = count($uuidChunks);
+
+        if ($totalChunks > 0) {
+            $this->redis->setex('retro-match-' . $jobId->toString() . '-remainingChunks', 60 * 60 * 24 * 7, (string) $totalChunks);
+
+            foreach ($uuidChunks as $chunkUuids) {
+                $this->bus->dispatch(new Envelope(new DonationMatchingShouldBeChecked(
+                    donationUuids: $chunkUuids,
+                    retroMatchJobUuid: $jobId->toString(),
+                    includesCampaignsClosedSince: $afterCC2026,
+                )));
+            }
         }
 
         return 0;
