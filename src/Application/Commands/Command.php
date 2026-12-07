@@ -59,7 +59,6 @@ abstract class Command extends SymfonyCommand
     {
         $commands = array_map($c->get(...), [
             // Alphabetical list:
-            AddMissedMatchingMat511::class,
             CallFrequentTasks::class,
             CancelStaleDonationFundTips::class,
             ClaimGiftAid::class,
