@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 class PatchCampaignFunding58084 extends LockingCommand
 {
-    public const int TARGET_FUNDING_ID = 58084;
+    public const int TARGET_FUNDING_ID = 58_084;
     public const string AMOUNT_TO_SUBTRACT = '5000';
     public const string REDIS_FLAG_KEY = 'patch-campaign-funding-58084-applied';
 

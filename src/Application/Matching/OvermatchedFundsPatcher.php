@@ -9,7 +9,6 @@ use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\RealTimeMatchingStorage;
 use MatchBot\Domain\CampaignFunding;
 use MatchBot\Domain\CampaignFundingRepository;
-use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\RoutableMessageBus;
@@ -24,14 +23,14 @@ class OvermatchedFundsPatcher
      * @var array<int, numeric-string>
      */
     public const array DEFAULT_FUNDING_DISCREPANCIES = [
-        53520 => '25.00',
-        57503 => '25.00',
-        58320 => '20.00',
-        55767 => '115.00', // over 3 donations
-        52015 => '100.00',
-        58419 => '20.00',
-        51611 => '10.00',
-        51400 => '5.00',
+        53_520 => '25.00',
+        57_503 => '25.00',
+        58_320 => '20.00',
+        55_767 => '115.00', // over 3 donations
+        52_015 => '100.00',
+        58_419 => '20.00',
+        51_611 => '10.00',
+        51_400 => '5.00',
     ];
 
     public function __construct(
