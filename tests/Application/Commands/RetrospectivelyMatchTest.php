@@ -28,11 +28,17 @@ class RetrospectivelyMatchTest extends TestCase
     /** @var ObjectProphecy<RoutableMessageBus> */
     private ObjectProphecy $messageBusProphecy;
 
+    /** @var ObjectProphecy<\Redis> */
+    private ObjectProphecy $redisProphecy;
+
     #[\Override]
     public function setUp(): void
     {
         $this->messageBusProphecy = $this->prophesize(RoutableMessageBus::class);
         $this->messageBusProphecy->dispatch(Argument::type(Envelope::class), Argument::cetera())->willReturnArgument();
+
+        $this->redisProphecy = $this->prophesize(\Redis::class);
+        $this->redisProphecy->setex(Argument::type('string'), 604800, '1')->willReturn(true);
     }
 
     /**
@@ -98,6 +104,7 @@ class RetrospectivelyMatchTest extends TestCase
         $command = new RetrospectivelyMatch(
             donationRepository: $this->getDonationRepo(),
             bus: $this->messageBusProphecy->reveal(),
+            redis: $this->redisProphecy->reveal(),
         );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->setLogger(new NullLogger());

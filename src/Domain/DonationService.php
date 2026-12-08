@@ -301,9 +301,17 @@ class DonationService
                 $ryftPaymentSessionId
             );
 
+            $countryCode = $paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'];
+
+            if ($countryCode === null) {
+                $this->logger->warning("Null country on card for donation {$donation->getUuid()}");
+            }
+
+            $country = \is_string($countryCode) ? Country::fromAlpha2($countryCode) : null;
+
             $card = new PaymentCard(
                 CardBrand::from(strtolower($paymentSession['paymentMethod']['card']['scheme'])),
-                Country::fromAlpha2($paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'])
+                $country,
             );
         } else {
             throw new \InvalidArgumentException('Unsupported payment service provider: ' . $psp->name);
@@ -777,17 +785,6 @@ class DonationService
             );
         }
 
-        $this->logger->info("Cancelled donation UUID {$donation->getUuid()}");
-
-        $donation->cancel();
-
-        // Save & flush early to reduce chance of lock conflicts.
-        $this->save($donation);
-
-        if ($donation->getCampaign()->isMatched()) {
-            $this->allocator->releaseMatchFunds($donation);
-        }
-
         $transactionId = $donation->getTransactionId();
         if ($donation->getPsp() === PaymentServiceProvider::Stripe->value && $transactionId !== null) {
             try {
@@ -819,6 +816,17 @@ class DonationService
                     throw new CouldNotCancelStripePaymentIntent(previous: $exception);
                 } // Else likely double-send -> fall through to normal return the donation as-is.
             }
+        }
+
+        $this->logger->info("Cancelled donation UUID {$donation->getUuid()}");
+
+        $donation->cancel();
+
+        // Save & flush early to reduce chance of lock conflicts.
+        $this->save($donation);
+
+        if ($donation->getCampaign()->isMatched()) {
+            $this->allocator->releaseMatchFunds($donation);
         }
     }
 
@@ -880,6 +888,29 @@ class DonationService
         $this->entityManager->wrapInTransaction(function () use ($donationId) {
             $donation = $this->donationRepository->findAndLockOneByUUID($donationId);
             Assertion::notNull($donation);
+
+            if (
+                !in_array($donation->getDonationStatus(), [DonationStatus::Pending, DonationStatus::Cancelled], true)
+                && !$donation->getDonationStatus()->isReversed()
+            ) {
+                $this->logger->info(sprintf(
+                    'Refusing to release match funds for donation %s with status %s',
+                    $donationId->toString(),
+                    $donation->getDonationStatus()->value,
+                ));
+                return;
+            }
+
+            if ($donation->getDonationStatus() === DonationStatus::Pending) {
+                if ($donation->fundsReservedUntil !== null && $donation->fundsReservedUntil >= $this->clock->now()) {
+                    $this->logger->info(sprintf(
+                        'Refusing to release match funds for donation %s: reservation extended until %s',
+                        $donationId->toString(),
+                        $donation->fundsReservedUntil->format(\DateTimeInterface::ATOM),
+                    ));
+                    return;
+                }
+            }
 
             $this->allocator->releaseMatchFunds($donation);
 

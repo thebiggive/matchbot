@@ -15,6 +15,8 @@ use Stripe\StripeClient;
 class UpdatePaymentMethod extends Action
 {
     public const array EXPECTED_STRIPE_NEW_CARD_MESSAGES = [
+        'The card, or the account it is connected to, cannot be used for this payment.',
+        "Your card's expiration year is invalid.",
         "Your card's security code is incorrect.",
         'Your card number is incorrect.',
         'Your card was declined.',

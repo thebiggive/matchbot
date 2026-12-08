@@ -245,11 +245,13 @@ class DonationRepositoryTest extends IntegrationTest
         $busProphecy = $this->prophesize(RoutableMessageBus::class);
 
         $pendingCreate = \MatchBot\Domain\SalesforceWriteProxy::PUSH_STATUS_PENDING_CREATE;
-        $connection->executeStatement(<<<SQL
-            UPDATE Donation set salesforcePushStatus = "$pendingCreate", salesforceLastPush = null
-            WHERE uuid = "$donationUUID"
+        $connection->executeStatement(
+            <<<SQL
+            UPDATE Donation set salesforcePushStatus = ?, salesforceLastPush = null
+            WHERE uuid = ?
             LIMIT 1;
-        SQL
+        SQL,
+            [$pendingCreate, $donationUUID],
         );
 
         $sut->setClient($donationClientProphecy->reveal());

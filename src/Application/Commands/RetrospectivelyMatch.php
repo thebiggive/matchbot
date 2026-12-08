@@ -38,6 +38,7 @@ class RetrospectivelyMatch extends LockingCommand
     public function __construct(
         private DonationRepository $donationRepository,
         private RoutableMessageBus $bus,
+        private \Redis $redis,
     ) {
         parent::__construct();
     }
@@ -76,13 +77,18 @@ class RetrospectivelyMatch extends LockingCommand
         $jobId = Uuid::uuid4();
         $uuidsToCheck = array_map(fn (Donation $d) => $d->getUuid()->toString(), $toCheckForMatching);
         $uuidChunks = array_chunk($uuidsToCheck, 10);
-        foreach ($uuidChunks as $chunkIndex => $uuids) {
-            $this->bus->dispatch(new Envelope(new DonationMatchingShouldBeChecked(
-                donationUuids: $uuids,
-                retroMatchJobUuid: $jobId->toString(),
-                includesCampaignsClosedSince: $sinceDate,
-                areFinalDonations: $chunkIndex === count($uuidChunks) - 1,
-            )));
+        $totalChunks = count($uuidChunks);
+
+        if ($totalChunks > 0) {
+            $this->redis->setex('retro-match-' . $jobId->toString() . '-remainingChunks', 60 * 60 * 24 * 7, (string) $totalChunks);
+
+            foreach ($uuidChunks as $uuids) {
+                $this->bus->dispatch(new Envelope(new DonationMatchingShouldBeChecked(
+                    donationUuids: $uuids,
+                    retroMatchJobUuid: $jobId->toString(),
+                    includesCampaignsClosedSince: $sinceDate,
+                )));
+            }
         }
 
         return 0;

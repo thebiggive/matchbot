@@ -214,6 +214,7 @@ class RetrospectivelyMatchCommandTest extends IntegrationTest
         $command = new RetrospectivelyMatch(
             donationRepository: $this->getService(DonationRepository::class),
             bus: $this->getService(RoutableMessageBus::class),
+            redis: $this->getService(\Redis::class),
         );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->run(new ArrayInput([]), $output);

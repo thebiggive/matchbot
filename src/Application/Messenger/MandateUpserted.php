@@ -9,6 +9,8 @@ use Symfony\Component\Messenger\Bridge\AmazonSqs\MessageGroupAwareInterface;
 
 class MandateUpserted implements MessageGroupAwareInterface
 {
+    public const string SNAPSHOT_TAKEN_AT = 'snapshot_taken_at';
+
     /**
      * @param array<string, mixed> $jsonSnapshot
      */
@@ -24,9 +26,12 @@ class MandateUpserted implements MessageGroupAwareInterface
      */
     public static function fromMandate(RegularGivingMandate $mandate, DonorAccount $donor): self
     {
+        $jsonSnapshot = $mandate->toSFApiModel($donor);
+        $jsonSnapshot[self::SNAPSHOT_TAKEN_AT] = (new \DateTimeImmutable())->format('c');
+
         return new self(
             uuid: $mandate->getUuid()->toString(),
-            jsonSnapshot: $mandate->toSFApiModel($donor),
+            jsonSnapshot: $jsonSnapshot,
         );
     }
 

@@ -23,6 +23,7 @@
         <directory name="integrationTests"/>
         <ignoreFiles>
             <directory name="vendor"/>
+            <file name="tests/bootstrap.php"/>
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>

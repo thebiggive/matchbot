@@ -336,4 +336,46 @@ class AllocatorTest extends TestCase
         /** @psalm-suppress InternalMethod */
         $sut->releaseMatchFunds($donation);
     }
+
+    public function testItReleasesFundsAndClearsEntityManagerOnFlushFailure(): void
+    {
+        $campaignFunding = new CampaignFunding(
+            fund: new Fund('GBP', 'some pledge', null, null, fundType: FundType::Pledge),
+            amount: '1000',
+            amountAvailable: '10.00',
+        );
+        $campaignFunding->setId(1);
+
+        $this->campaignFundingsRepositoryProphecy->getAvailableFundings($this->campaign, false)->willReturn([
+            $campaignFunding,
+        ]);
+        $this->emProphecy->persist(Argument::type(FundingWithdrawal::class))->shouldBeCalled();
+
+        $donation = Donation::fromApiModel(
+            new DonationCreate(
+                currencyCode: 'GBP',
+                donationAmount: '10.00',
+                projectId: 'projectid012345678',
+                psp: 'stripe',
+                pspMethodType: PaymentMethodType::Card
+            ),
+            $this->campaign,
+            PersonId::nil(),
+        );
+
+        $dbException = new \Exception('Simulated DB deadlock');
+        $this->emProphecy->flush()->willThrow($dbException)->shouldBeCalledOnce();
+        $this->emProphecy->close()->shouldBeCalledOnce();
+
+        try {
+            $this->sut->allocateMatchFunds($donation);
+            $this->fail('Expected DbErrorPreventedMatch exception');
+        } catch (\MatchBot\Application\Matching\DbErrorPreventedMatch $exception) {
+            $this->assertStringContainsString('Failed to flush DB for new withdrawals', $exception->getMessage());
+            $this->assertSame($dbException, $exception->getPrevious());
+        }
+
+        // Available match funds in real-time storage should have been released back to 10.00
+        $this->assertSame('10.00', $campaignFunding->getAmountAvailable());
+    }
 }
