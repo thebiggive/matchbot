@@ -30,7 +30,6 @@ class CallFrequentTasks extends LockingCommand
         UpdateCampaignDonationStats $updateCampaignDonationStats,
         DeleteOldTestData $deleteOldTestFunds,
         UpdateApproxCampaignStatus $updateApproxCampaignStatus,
-        PatchCampaignFunding58084 $patchCampaignFunding58084,
     ) {
         parent::__construct();
         $this->commands = [
@@ -41,7 +40,6 @@ class CallFrequentTasks extends LockingCommand
             $updateCampaignDonationStats,
             $deleteOldTestFunds,
             $updateApproxCampaignStatus,
-            $patchCampaignFunding58084,
         ];
     }
 
