@@ -346,6 +346,8 @@ class DonationService
                 at: $this->clock->now(),
             );
 
+            $this->logErrorIfExpectedMatchFundsMissing($donation);
+
             $this->notifyDonationSuccesIfRequired($donation, $donationWasPreviouslyCollected);
         }
 
@@ -1080,6 +1082,8 @@ class DonationService
             chargeCreationTimestamp: $charge->created,
         );
 
+        $this->logErrorIfExpectedMatchFundsMissing($donation);
+
         $this->notifyDonationSuccesIfRequired($donation, $donationWasPreviouslyCollected);
     }
 
@@ -1394,6 +1398,17 @@ class DonationService
                 sendRegisterUri: $this->shouldInviteRegistration($donation) && !$showAccountExistsForEmail,
                 showAccountExistsForEmail: $showAccountExistsForEmail,
             );
+        }
+    }
+
+    /**
+     * @param Donation $donation
+     * @return void
+     */
+    public function logErrorIfExpectedMatchFundsMissing(Donation $donation): void
+    {
+        if (!$donation->hasExpectedMatchingReserved()) {
+            $this->logger->error("Donation {$donation->getUuid()} collected without full match funds expected by donor. Expected {$donation->expectedMatchAmount->format()}, actual {$donation->matchedAmount()->format()}");
         }
     }
 }

@@ -158,7 +158,7 @@ class Donation extends SalesforceWriteProxy
      * @psalm-suppress UnusedProperty - will be used soon.
      */
     #[ORM\Embedded()]
-    private Money $expectedMatchAmount;
+    private(set) Money $expectedMatchAmount;
 
     /**
      * Time until which match any reserved match funds should be kept, *even*
