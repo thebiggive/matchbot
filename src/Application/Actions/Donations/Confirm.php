@@ -171,7 +171,7 @@ EOF
 
         if ($donation->hasExpectedMatchingReserved()) {
             try {
-                $donation->extendReservationFrom($this->clock->now());
+                $donation->extendReservationForConfirmation($this->clock->now());
             } catch (ExpectedMatchFundsNotFound) {
                 // If expected match funds were not reserved (e.g. in no-reservations mode), do not fail confirm.
             }

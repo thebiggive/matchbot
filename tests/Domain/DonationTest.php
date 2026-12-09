@@ -1281,4 +1281,32 @@ class DonationTest extends TestCase
 
         $this->assertEquals($twentyFivePastNoon, $donation->fundsReservedUntil);
     }
+
+    public function testExtendsReservationForConfirmationUntilMaxReservationTime(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $fivePastNoon = new \DateTimeImmutable('2026-01-01T12:05:00');
+        $tenPastNoon = new \DateTimeImmutable('2026-01-01T12:10:00');
+        $twentyfivePastNoon = new \DateTimeImmutable('2026-01-01T12:25:00');
+
+        $donation->reserveFundsUntil($fivePastNoon);
+
+        $donation->extendReservationForConfirmation($tenPastNoon);
+
+        $this->assertEquals($twentyfivePastNoon, $donation->fundsReservedUntil);
+    }
+
+    public function testExtendsReservationForConfirmationBy10Minutes(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $fivePastNoon = new \DateTimeImmutable('2026-01-01T12:05:00');
+        $twentyPastNoon = new \DateTimeImmutable('2026-01-01T12:20:00');
+        $halfPastNoon = new \DateTimeImmutable('2026-01-01T12:30:00');
+
+        $donation->reserveFundsUntil($fivePastNoon);
+
+        $donation->extendReservationForConfirmation($twentyPastNoon);
+
+        $this->assertEquals($halfPastNoon, $donation->fundsReservedUntil);
+    }
 }

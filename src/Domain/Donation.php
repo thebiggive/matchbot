@@ -2248,6 +2248,27 @@ class Donation extends SalesforceWriteProxy
     }
 
     /**
+     * Extends the funding reservation time as required when the donor has confirmed they intend to make the donation.
+     * At this point it's especially important that the funds stay reserved as the next step in confirmation will be
+     * handled by Stripe not by us and so we don't have the ability to reject it on the basis that the funds they expect
+     * have been lost. The plan then is to try and make sure that almost never happens, and if it does generate an alarm
+     * for the BG team to correct things after.
+     *
+     * We allow at least 10 minutes mainly the donor to complete 3DS checks which could involve e.g. finding a card
+     * reader in a draw.
+     */
+    public function extendReservationForConfirmation(DateTimeImmutable $at): void
+    {
+        if (! $this->getFundingWithdrawalTotalAsObject()->equals($this->expectedMatchAmount)) {
+            throw new ExpectedMatchFundsNotFound('The expected funds for this donation are already not reserved');
+        }
+
+        // allow the donor to keep the funds reserved until ten minutes later or the donation has reached its
+        // expiry time, whichever happens LATER:
+        $this->fundsReservedUntil = max($at->modify('+10 minutes'), $this->maxReservationTime());
+    }
+
+    /**
      * Returns the latest possible time that funds may be reserved for this donation. Currently based on the
      * time the donation was created, in future may also take into account the campaign closing time.
      * @return DateTimeImmutable
