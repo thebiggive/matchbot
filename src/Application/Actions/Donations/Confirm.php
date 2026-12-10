@@ -174,6 +174,10 @@ EOF
                 $donation->extendReservationFrom($this->clock->now());
             } catch (ExpectedMatchFundsNotFound) {
                 // If expected match funds were not reserved (e.g. in no-reservations mode), do not fail confirm.
+                $this->logger->notice(sprintf(
+                    'Donation %s: expected match funds not found when extending reservation at confirmation',
+                    $donation->getUuid(),
+                ));
             }
         }
 
