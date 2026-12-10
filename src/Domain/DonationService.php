@@ -1405,10 +1405,6 @@ class DonationService
         }
     }
 
-    /**
-     * @param Donation $donation
-     * @return void
-     */
     public function logErrorIfExpectedMatchFundsMissing(Donation $donation): void
     {
         if (!$donation->hasExpectedMatchingReserved()) {
