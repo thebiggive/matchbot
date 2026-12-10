@@ -719,6 +719,7 @@ return function (ContainerBuilder $containerBuilder) {
                     confirmRateLimitFactory: $confirmRateLimiterFactory,
                     regularGivingNotifier: $c->get(RegularGivingNotifier::class),
                     ryftClient: $c->get(RyftClient::class),
+                    settings: $c->get(Settings::class),
                 );
             },
 

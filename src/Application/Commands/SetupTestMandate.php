@@ -6,6 +6,7 @@ use Doctrine\Common\Collections\Criteria;
 use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\Environment;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\Campaign;
 use MatchBot\Domain\CampaignRepository;
 use MatchBot\Domain\Country;
@@ -234,7 +235,7 @@ class SetupTestMandate extends LockingCommand
             donorBillingPostcode: 'SW1 1AA'
         );
 
-        $donation->preAuthorize($paymentDay);
+        $donation->preAuthorize($paymentDay, ReservationMode::Reservation);
 
         $this->donationService->enrollNewDonation($donation, true);
         $this->em->persist($donation);

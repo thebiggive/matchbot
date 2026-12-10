@@ -117,6 +117,7 @@ class ConfirmTest extends TestCase
                 confirmRateLimitFactory: $stubRateLimiter,
                 regularGivingNotifier: $this->createStub(RegularGivingNotifier::class),
                 ryftClient: $this->createStub(RyftClient::class),
+                settings: Settings::stubSettings(),
             ),
             clock: new MockClock('2025-01-01'),
             lockFactory: $this->createStub(LockFactory::class),

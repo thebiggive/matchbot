@@ -13,8 +13,10 @@ use MatchBot\Application\Environment;
 use MatchBot\Application\Matching\Adapter as MatchingAdapter;
 use MatchBot\Application\Matching\Allocator;
 use MatchBot\Application\Matching\DbErrorPreventedMatch;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
+use MatchBot\Application\Settings;
 use MatchBot\Client\NotFoundException;
 use MatchBot\Client\RyftClient;
 use MatchBot\Client\Stripe;
@@ -90,6 +92,8 @@ class DonationService
      */
     private ?\Closure $fakeDonationProviderForTestUseOnly = null;
 
+    private ReservationMode $reservationsMode;
+
     public function __construct(
         private Allocator $allocator,
         private DonationRepository $donationRepository,
@@ -109,7 +113,9 @@ class DonationService
         private RateLimiterFactory $confirmRateLimitFactory,
         private RegularGivingNotifier $regularGivingNotifier,
         private RyftClient $ryftClient,
+        Settings $settings,
     ) {
+        $this->reservationsMode = $settings->enableNoReservationsMode ? ReservationMode::NoReservation : ReservationMode::Reservation;
     }
 
     /**
@@ -347,7 +353,7 @@ class DonationService
 
 
             // We believe having expected match funds is impossible at this stage
-            //  as we are collecting synchronously for Ryft and we 
+            //  as we are collecting synchronously for Ryft and we
             // called Donation#assertIsReadyToConfirm earlier in this thread. So if we get an alarm from here
             // it's a new bug or we misunderstood.
             $this->logErrorIfExpectedMatchFundsMissing($donation);
@@ -1407,7 +1413,7 @@ class DonationService
 
     public function logErrorIfExpectedMatchFundsMissing(Donation $donation): void
     {
-        if (!$donation->hasExpectedMatchingReserved()) {
+        if (!$donation->hasExpectedMatchingReserved($this->reservationsMode)) {
             $this->logger->error("Donation {$donation->getUuid()} collected without full match funds expected by donor. Expected {$donation->expectedMatchAmount->format()}, actual {$donation->matchedAmount()->format()}");
         }
     }

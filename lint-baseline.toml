@@ -1,12 +1,6 @@
 variant = "loose"
 
 [[issues]]
-file = "src/Application/Actions/Action.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
 file = "src/Application/Actions/Campaigns/Get.php"
 code = "no-redundant-use"
 message = "Unused import: `Environment`."
@@ -55,12 +49,6 @@ message = "Missing `declare(strict_types=1);` statement at the beginning of the 
 count = 1
 
 [[issues]]
-file = "src/Application/Actions/Campaigns/UpsertMany.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
 file = "src/Application/Actions/Donations/CancelAll.php"
 code = "strict-types"
 message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
@@ -76,6 +64,12 @@ count = 1
 file = "src/Application/Actions/Donations/Confirm.php"
 code = "excessive-parameter-list"
 message = "Parameter list is too long."
+count = 1
+
+[[issues]]
+file = "src/Application/Actions/Donations/Confirm.php"
+code = "no-redundant-use"
+message = "Unused import: `ExpectedMatchFundsNotFound`."
 count = 1
 
 [[issues]]
@@ -160,12 +154,6 @@ count = 1
 file = "src/Application/Actions/Donations/GetAllForUser.php"
 code = "no-redundant-use"
 message = "Unused import: `HttpNotFoundException`."
-count = 1
-
-[[issues]]
-file = "src/Application/Actions/Donations/RemoveGiftAidDeclaration.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
 count = 1
 
 [[issues]]
@@ -415,12 +403,6 @@ message = "Missing `declare(strict_types=1);` statement at the beginning of the 
 count = 1
 
 [[issues]]
-file = "src/Application/Actions/RegularGivingMandate/Get.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
 file = "src/Application/Actions/RegularGivingMandate/GetAllForUser.php"
 code = "no-redundant-use"
 message = "Unused import: `DateTimeInterface`."
@@ -661,12 +643,6 @@ message = "Unused import: `Uuid`."
 count = 1
 
 [[issues]]
-file = "src/Application/Commands/HandleOutOfSyncFunds.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
 file = "src/Application/Commands/MergeOpenApiDocs.php"
 code = "cyclomatic-complexity"
 message = "Class has high complexity."
@@ -691,18 +667,6 @@ message = "Missing `declare(strict_types=1);` statement at the beginning of the 
 count = 1
 
 [[issues]]
-file = "src/Application/Commands/PatchOvermatchedFunds.php"
-code = "cyclomatic-complexity"
-message = "Class has high complexity."
-count = 1
-
-[[issues]]
-file = "src/Application/Commands/PullMetaCampaignFromSF.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
 file = "src/Application/Commands/PushDailyFundTotals.php"
 code = "strict-types"
 message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
@@ -718,12 +682,6 @@ count = 1
 file = "src/Application/Commands/ScheduledOutOfSyncFundsCheck.php"
 code = "strict-types"
 message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
-count = 1
-
-[[issues]]
-file = "src/Application/Commands/SetupTestMandate.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
 count = 1
 
 [[issues]]
@@ -796,7 +754,7 @@ count = 1
 file = "src/Application/Fees/Calculator.php"
 code = "excessive-parameter-list"
 message = "Parameter list is too long."
-count = 2
+count = 1
 
 [[issues]]
 file = "src/Application/Fees/Fees.php"
@@ -980,12 +938,6 @@ count = 1
 
 [[issues]]
 file = "src/Application/Matching/Allocator.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
-file = "src/Application/Matching/Allocator.php"
 code = "no-redundant-use"
 message = "Unused import: `Assertion`."
 count = 1
@@ -1003,9 +955,9 @@ message = "Missing `declare(strict_types=1);` statement at the beginning of the 
 count = 1
 
 [[issues]]
-file = "src/Application/Matching/OvermatchedFundsPatcher.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
+file = "src/Application/Matching/ReservationMode.php"
+code = "strict-types"
+message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
 count = 1
 
 [[issues]]
@@ -1072,12 +1024,6 @@ count = 1
 file = "src/Application/Messenger/Handler/GiftAidResultHandler.php"
 code = "strict-types"
 message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
-count = 1
-
-[[issues]]
-file = "src/Application/Messenger/Handler/MandateUpsertedHandler.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
 count = 1
 
 [[issues]]
@@ -1240,12 +1186,6 @@ count = 1
 file = "src/Client/Mailer.php"
 code = "strict-types"
 message = "Missing `declare(strict_types=1);` statement at the beginning of the file."
-count = 1
-
-[[issues]]
-file = "src/Client/MailingList.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
 count = 1
 
 [[issues]]
@@ -1730,12 +1670,6 @@ count = 1
 
 [[issues]]
 file = "src/Domain/DonorAccount.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
-count = 1
-
-[[issues]]
-file = "src/Domain/DonorAccount.php"
 code = "no-redundant-use"
 message = "Unused import: `Uuid`."
 count = 1
@@ -1804,12 +1738,6 @@ count = 1
 file = "src/Domain/FundRepository.php"
 code = "cyclomatic-complexity"
 message = "Class has high complexity."
-count = 1
-
-[[issues]]
-file = "src/Domain/FundRepository.php"
-code = "excessive-parameter-list"
-message = "Parameter list is too long."
 count = 1
 
 [[issues]]

@@ -18,6 +18,7 @@ use MatchBot\Application\Environment;
 use MatchBot\Application\Fees\Calculator;
 use MatchBot\Application\HttpModels\DonationCreate;
 use MatchBot\Application\LazyAssertionException;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\DomainException\CannotRemoveGiftAid;
 use MatchBot\Domain\DomainException\ExpectedMatchFundsNotFound;
 use MatchBot\Domain\DomainException\RegularGivingDonationTooOldToCollect;
@@ -1761,9 +1762,9 @@ class Donation extends SalesforceWriteProxy
      * This method returning true does *NOT* indicate that the donor has chosen to definitely donate - that must be
      * established based on other info (e.g. because they sent a confirmation request).
      */
-    public function assertIsReadyToConfirm(\DateTimeImmutable $at): true
+    public function assertIsReadyToConfirm(\DateTimeImmutable $at, ReservationMode $reservationMode): true
     {
-        $assertions = $this->assertionsForConfirmOrPreAuth()
+        $assertions = $this->assertionsForConfirmOrPreAuth($reservationMode)
             ->that($this->getCampaign()->isOpenForFinalising($at))
             ->that($this->hasCharityFee());
 
@@ -1779,9 +1780,9 @@ class Donation extends SalesforceWriteProxy
     /**
      * Authorises BG to collect this donation at the given date in the future.
      */
-    public function preAuthorize(DateTimeImmutable $paymentDate): void
+    public function preAuthorize(DateTimeImmutable $paymentDate, ReservationMode $reservationMode): void
     {
-        $this->assertionsForConfirmOrPreAuth()->verifyNow();
+        $this->assertionsForConfirmOrPreAuth($reservationMode)->verifyNow();
         $this->preAuthorizationDate = $paymentDate;
         $this->donationStatus = DonationStatus::PreAuthorized;
     }
@@ -1963,7 +1964,7 @@ class Donation extends SalesforceWriteProxy
      * NOT include an assertion that the donation has a transaction ID, as that is only required for confirmation, not
      * for pre-auth.
      */
-    private function assertionsForConfirmOrPreAuth(): \Assert\LazyAssertion
+    private function assertionsForConfirmOrPreAuth(ReservationMode $reservationMode): \Assert\LazyAssertion
     {
         return Assert::lazy()
             ->that($this->donorLastName, 'donorLastName')->notNull('Missing Donor Last Name')
@@ -1973,7 +1974,7 @@ class Donation extends SalesforceWriteProxy
             ->that($this->tbgComms)->notNull('Missing tbgComms preference')
             ->that($this->charityComms)->notNull('Missing charityComms preference')
             ->that($this->donationStatus, 'donationStatus')
-            ->that($this->hasExpectedMatchingReserved(), 'matchedAmount')
+            ->that($this->hasExpectedMatchingReserved($reservationMode), 'matchedAmount')
             ->that($this->donationStatus)->inArray(
                 [DonationStatus::Pending, DonationStatus::PreAuthorized],
                 "Donation status is '{$this->donationStatus->value}', must be " .
@@ -1981,9 +1982,12 @@ class Donation extends SalesforceWriteProxy
             );
     }
 
-    public function hasExpectedMatchingReserved(): bool
+    public function hasExpectedMatchingReserved(ReservationMode $reservationMode): bool
     {
-        return $this->getFundingWithdrawalTotalAsObject()->amountInPence() >= $this->expectedMatchAmount->amountInPence();
+        return match ($reservationMode) {
+            ReservationMode::Reservation => $this->getFundingWithdrawalTotalAsObject()->amountInPence() >= $this->expectedMatchAmount->amountInPence(),
+            ReservationMode::NoReservation => true,
+        };
     }
 
     /**
@@ -2258,9 +2262,9 @@ class Donation extends SalesforceWriteProxy
      * We allow at least 10 minutes mainly the donor to complete 3DS checks which could involve e.g. finding a card
      * reader in a draw.
      */
-    public function extendReservationForConfirmation(DateTimeImmutable $at): void
+    public function extendReservationForConfirmation(DateTimeImmutable $at, ReservationMode $reservationMode): void
     {
-        if (! $this->getFundingWithdrawalTotalAsObject()->equals($this->expectedMatchAmount)) {
+        if (! $this->getFundingWithdrawalTotalAsObject()->equals($this->expectedMatchAmount) && $reservationMode !== ReservationMode::NoReservation) {
             throw new ExpectedMatchFundsNotFound('The expected funds for this donation are already not reserved');
         }
 

@@ -277,6 +277,19 @@ class Settings
         return new self($env);
     }
 
+    /** Minimal production-like settings for use in tests. */
+    public static function stubSettings(): self
+    {
+        return self::fromEnvVars([
+            'SALESFORCE_CLIENT_TIMEOUT' => '10',
+            'MYSQL_HOST' => '',
+            'MYSQL_SCHEMA' => '',
+            'MYSQL_USER' => '',
+            'MYSQL_PASSWORD' => '',
+            'REDIS_HOST' => '_',
+        ]);
+    }
+
     /**
      * @param ApiClient $apiClient
      */
