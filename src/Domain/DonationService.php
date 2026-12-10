@@ -345,6 +345,11 @@ class DonationService
                 at: $this->clock->now(),
             );
 
+
+            // We believe having expected match funds is impossible at this stage
+            //  as we are collecting synchronously for Ryft and we 
+            // called Donation#assertIsReadyToConfirm earlier in this thread. So if we get an alarm from here
+            // it's a new bug or we misunderstood.
             $this->logErrorIfExpectedMatchFundsMissing($donation);
 
             $this->notifyDonationSuccesIfRequired($donation, $donationWasPreviouslyCollected);
