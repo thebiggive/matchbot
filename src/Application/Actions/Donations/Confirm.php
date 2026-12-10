@@ -7,6 +7,7 @@ use Laminas\Diactoros\Response\JsonResponse;
 use MatchBot\Application\Actions\Action;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\LazyAssertionException;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Settings;
 use MatchBot\Client\NotFoundException;
@@ -117,27 +118,6 @@ EOF
 
         \assert($paymentMethodId !== ""); // required to call updatePaymentMethodBillingDetail
 
-        if (!$donation->hasExpectedMatchingReserved()) {
-            if ($this->enableNoReservationsMode) {
-                $this->logger->notice(sprintf(
-                    'Donation %s does not have expected match funds reserved at confirmation, but allowing confirmation anyway in no reservations mode',
-                    $donation->getUuid(),
-                ));
-            } else {
-                $this->entityManager->rollback();
-                $this->logger->warning(sprintf(
-                    'Donation %s does not have expected match funds reserved at confirmation',
-                    $donation->getUuid(),
-                ));
-                return new JsonResponse([
-                    'error' => [
-                        'message' => 'Donation does not have expected match funds reserved',
-                        'code' => 'donation-no-match-funds-reserved',
-                    ],
-                ], 400);
-            }
-        }
-
         // AssertIsReadyToConfirm is going to check that the donation has all the match funds expected. We aquire a lock to make sure those funds
         // can't be released after we've checked.
         $lock = $this->lockFactory->createLock($this->donationConfirmLockKey($donation), autoRelease: true);
@@ -154,8 +134,9 @@ EOF
             ], 400);
         }
 
+        $reservationMode = $this->enableNoReservationsMode ? ReservationMode::NoReservation : ReservationMode::Reservation;
         try {
-            $donation->assertIsReadyToConfirm($this->clock->now());
+            $donation->assertIsReadyToConfirm($this->clock->now(), $reservationMode);
         } catch (LazyAssertionException $exception) {
             $message = $exception->getMessage();
 
@@ -169,17 +150,7 @@ EOF
             throw new HttpBadRequestException($request, $message);
         }
 
-        if ($donation->hasExpectedMatchingReserved()) {
-            try {
-                $donation->extendReservationFrom($this->clock->now());
-            } catch (ExpectedMatchFundsNotFound) {
-                // If expected match funds were not reserved (e.g. in no-reservations mode), do not fail confirm.
-                $this->logger->notice(sprintf(
-                    'Donation %s: expected match funds not found when extending reservation at confirmation',
-                    $donation->getUuid(),
-                ));
-            }
-        }
+        $donation->extendReservationForConfirmation($this->clock->now(), $reservationMode);
 
         $paymentIntentId = $donation->getTransactionId();
         if ($psp === PaymentServiceProvider::Stripe) {

@@ -48,6 +48,8 @@ tagged-todo = { enabled = false }
 no-redundant-readonly = { enabled = false }
 prefer-static-closure = { enabled = false }
 braced-string-interpolation = { enabled = false }
+excessive-parameter-list = { threshold = 6 }
+no-redundant-use = { level = "error" }
 
 [analyzer]
 plugins = ["psr-container"]

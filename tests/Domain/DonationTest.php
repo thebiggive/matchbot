@@ -9,6 +9,7 @@ use Doctrine\ORM\Event\PreUpdateEventArgs;
 use MatchBot\Application\AssertionFailedException;
 use MatchBot\Application\HttpModels\DonationCreate;
 use MatchBot\Application\LazyAssertionException;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\CampaignFunding;
 use MatchBot\Domain\CardBrand;
 use MatchBot\Domain\DomainException\CannotRemoveGiftAid;
@@ -413,7 +414,7 @@ class DonationTest extends TestCase
     public function testItSumsAmountsMatchedByTypeForPreAuthedDonation(): void
     {
         $donation = $this->getTestDonation(collected: false);
-        $donation->preAuthorize(new \DateTimeImmutable('2020-01-01'));
+        $donation->preAuthorize(new \DateTimeImmutable('2020-01-01'), ReservationMode::Reservation);
 
         $donation->addFundingWithdrawal($this->createWithdrawal(FundType::ChampionFund, '1'));
         $donation->addFundingWithdrawal($this->createWithdrawal(FundType::ChampionFund, '2'));
@@ -434,7 +435,7 @@ class DonationTest extends TestCase
         // Pre-authorized donations with pledge funds should not exist, getWithdrawalTotalByFundType will throw
         // if it encounters one.
         $donation = $this->getTestDonation(collected: false);
-        $donation->preAuthorize(new \DateTimeImmutable('2020-01-01'));
+        $donation->preAuthorize(new \DateTimeImmutable('2020-01-01'), ReservationMode::Reservation);
 
         $donation->addFundingWithdrawal($this->createWithdrawal(FundType::Pledge, '1'));
 
@@ -597,7 +598,7 @@ class DonationTest extends TestCase
         $donation->setTransactionId('any-string');
 
         // @phpstan-ignore staticMethod.alreadyNarrowedType
-        self::assertTrue(($donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'))));
+        self::assertTrue(($donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation)));
     }
 
     public function testIsNotReadyToConfirmWithoutBillingPostcode(): void
@@ -624,7 +625,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Missing Billing Postcode");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWithoutTBGComsPreference(): void
@@ -652,7 +653,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Missing tbgComms preference");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWithoutCharityComsPreference(): void
@@ -681,7 +682,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Missing charityComms preference");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWithoutBillingCountry(): void
@@ -699,7 +700,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Missing Billing Postcode");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWithoutDonorName(): void
@@ -717,7 +718,7 @@ class DonationTest extends TestCase
         $this->expectExceptionMessage("Missing Donor First Name");
         $this->expectExceptionMessage("Missing Donor Last Name");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWithoutDonorEmail(): void
@@ -734,7 +735,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Missing Donor Email Address");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testIsNotReadyToConfirmWhenCancelled(): void
@@ -753,7 +754,7 @@ class DonationTest extends TestCase
         $this->expectException(LazyAssertionException::class);
         $this->expectExceptionMessage("Donation status is 'Cancelled', must be 'Pending'");
 
-        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'));
+        $donation->assertIsReadyToConfirm(new \DateTimeImmutable('2025-01-01'), ReservationMode::Reservation);
     }
 
     public function testMarkingRefundTwiceOnSameDonationDoesNotUpdateRefundTime(): void
@@ -1179,7 +1180,7 @@ class DonationTest extends TestCase
         bool $expected
     ): void {
         $donation = $this->getTestDonation(collected: false);
-        $donation->preAuthorize($preAuthDate);
+        $donation->preAuthorize($preAuthDate, ReservationMode::Reservation);
 
         $this->assertSame($expected, $donation->thisIsInDateRangeToConfirm($at));
     }
@@ -1280,5 +1281,33 @@ class DonationTest extends TestCase
         $donation->extendReservationFrom($thirtySevenPastNoon);
 
         $this->assertEquals($twentyFivePastNoon, $donation->fundsReservedUntil);
+    }
+
+    public function testExtendsReservationForConfirmationUntilMaxReservationTime(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $fivePastNoon = new \DateTimeImmutable('2026-01-01T12:05:00');
+        $tenPastNoon = new \DateTimeImmutable('2026-01-01T12:10:00');
+        $twentyfivePastNoon = new \DateTimeImmutable('2026-01-01T12:25:00');
+
+        $donation->reserveFundsUntil($fivePastNoon);
+
+        $donation->extendReservationForConfirmation($tenPastNoon, ReservationMode::Reservation);
+
+        $this->assertEquals($twentyfivePastNoon, $donation->fundsReservedUntil);
+    }
+
+    public function testExtendsReservationForConfirmationBy10Minutes(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $fivePastNoon = new \DateTimeImmutable('2026-01-01T12:05:00');
+        $twentyPastNoon = new \DateTimeImmutable('2026-01-01T12:20:00');
+        $halfPastNoon = new \DateTimeImmutable('2026-01-01T12:30:00');
+
+        $donation->reserveFundsUntil($fivePastNoon);
+
+        $donation->extendReservationForConfirmation($twentyPastNoon, ReservationMode::Reservation);
+
+        $this->assertEquals($halfPastNoon, $donation->fundsReservedUntil);
     }
 }
