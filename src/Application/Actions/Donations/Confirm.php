@@ -174,11 +174,17 @@ EOF
                 $donation->extendReservationForConfirmation($this->clock->now());
             } catch (ExpectedMatchFundsNotFound) {
                 // If expected match funds were not reserved (e.g. in no-reservations mode), do not fail confirm.
-                $this->logger->notice(sprintf(
-                    'Donation %s: expected match funds not found when extending reservation at confirmation',
+                // should be impossible because assertIsReadyToConfirm called above already checks that
+                // `hasExpectedMatchingReserved` returns true.
+                $this->logger->error(sprintf(
+                    'Donation %s: expected match funds not found when extending reservation at confirmation - should be impossible',
                     $donation->getUuid(),
                 ));
             }
+        } else {
+            // we think this is unreachable, so we could unwrap the `if` and delete this branch, but leaving in
+            // just for now to be conservative. Delete in future if we never see ths logged.
+            $this->logger->error('Unreachable (we thought) code reached - confirming donation without expected matching');
         }
 
         $paymentIntentId = $donation->getTransactionId();
