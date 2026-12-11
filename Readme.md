@@ -302,7 +302,7 @@ The most important areas to explore in `src` are:
 * [`Domain`](./src/Domain): defines the whole app's data structure. This is essential to both the code and how the
   database schema definition is generated. Changes here must be accompanied by Doctrine-generated migrations
   so the database stays in sync. 
-  [Doctrine attributes](https://www.doctrine-project.org/projects/doctrine-orm/en/2.17/reference/attributes-reference.html)
+  [Doctrine attributes](https://www.doctrine-project.org/projects/doctrine-orm/en/latest/reference/attributes-reference.html)
   are used to define important aspects of the data model.  
 
   * Several models rely on the `#[ORM\HasLifecycleCallbacks]` attribute. In many cases this is because they
