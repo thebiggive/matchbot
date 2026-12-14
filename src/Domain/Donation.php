@@ -2248,8 +2248,12 @@ class Donation extends SalesforceWriteProxy
         }
 
         // allow the donor to keep the funds reserved until five minutes later or the donation has reached its
-        // expiry time, whichever happens sooner:
-        $this->fundsReservedUntil = min($at->modify('+5 minutes'), $this->maxReservationTime());
+        // expiry time, whichever happens sooner. Never shorten an existing reservation though - the frontend keeps
+        // asking to extend after confirmation, when we will have already reserved at least until the max time.
+        $extendedUntil = min($at->modify('+5 minutes'), $this->maxReservationTime());
+        $this->fundsReservedUntil = $this->fundsReservedUntil === null
+            ? $extendedUntil
+            : max($this->fundsReservedUntil, $extendedUntil);
     }
 
     /**
@@ -2286,5 +2290,23 @@ class Donation extends SalesforceWriteProxy
     public function reservationHasReachedMaximum(): bool
     {
         return $this->fundsReservedUntil !== null && $this->fundsReservedUntil >= $this->maxReservationTime();
+    }
+
+    /**
+     * Whether this is a pending, on-session Stripe donation holding match funds whose reservation can't be extended
+     * any further and ends (or has ended) before `$now + $leadTime`. If the donor completes payment after the
+     * matching is released they would pay without the matching they expected, so such a donation may need cancelling.
+     *
+     * @see \MatchBot\Application\Commands\CancelDonationsWithExpiringReservations
+     */
+    public function matchingReservationIsAboutToRunOut(DateTimeImmutable $now, \DateInterval $leadTime): bool
+    {
+        return $this->donationStatus === DonationStatus::Pending
+            && $this->psp === PaymentServiceProvider::Stripe->value
+            && $this->mandate === null
+            && $this->fundsReservedUntil !== null
+            && $this->reservationHasReachedMaximum()
+            && $this->fundsReservedUntil < $now->add($leadTime)
+            && count($this->fundingWithdrawals) > 0;
     }
 }

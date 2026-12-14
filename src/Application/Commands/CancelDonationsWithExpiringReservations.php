@@ -10,8 +10,6 @@ use MatchBot\Domain\DomainException\CouldNotCancelStripePaymentIntent;
 use MatchBot\Domain\DomainException\DonationAlreadyFinalised;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationService;
-use MatchBot\Domain\DonationStatus;
-use MatchBot\Domain\PaymentServiceProvider;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Stripe\Exception\ApiErrorException;
@@ -65,25 +63,14 @@ class CancelDonationsWithExpiringReservations extends LockingCommand
 
         foreach ($donationsToCancel as $donationUuid) {
             try {
-                $cancelled = $this->entityManager->wrapInTransaction(function () use ($donationUuid, $leadTime): bool {
+                $cancelled = $this->entityManager->wrapInTransaction(function () use ($donationUuid, $now, $leadTime): bool {
                     $donation = $this->donationRepository->findAndLockOneByUUID($donationUuid);
-                    if ($donation === null) {
+                    if ($donation === null || !$donation->matchingReservationIsAboutToRunOut($now, $leadTime)) {
                         return false;
                     }
 
-                    $reservationEnd = $donation->fundsReservedUntil;
-                    $now = $this->clock->now();
                     $paymentIntentId = $donation->getTransactionId();
-                    if (
-                        $donation->getDonationStatus() !== DonationStatus::Pending
-                        || $donation->getPsp() !== PaymentServiceProvider::Stripe->value
-                        || $donation->getMandate() !== null
-                        || !$donation->reservationHasReachedMaximum()
-                        || $reservationEnd === null
-                        || $reservationEnd >= $now->add($leadTime)
-                        || count($donation->getFundingWithdrawals()) === 0
-                        || $paymentIntentId === null
-                    ) {
+                    if ($paymentIntentId === null) {
                         return false;
                     }
 

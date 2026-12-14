@@ -1326,4 +1326,77 @@ class DonationTest extends TestCase
         $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:26:00'));
         $this->assertTrue($donation->reservationHasReachedMaximum());
     }
+
+    public function testExtendingReservationAfterConfirmationDoesNotShortenIt(): void
+    {
+        // The frontend keeps asking to extend every minute while the donor completes e.g. 3DS after confirming.
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:05:00'));
+        $donation->extendReservationForConfirmation(
+            new \DateTimeImmutable('2026-01-01T12:04:00'),
+            ReservationMode::Reservation
+        );
+
+        $donation->extendReservationFrom(new \DateTimeImmutable('2026-01-01T12:06:00'));
+
+        $this->assertEquals(new \DateTimeImmutable('2026-01-01T12:25:00'), $donation->fundsReservedUntil);
+        $this->assertTrue($donation->reservationHasReachedMaximum());
+    }
+
+    /**
+     * @dataProvider matchingReservationAboutToRunOutProvider
+     */
+    public function testMatchingReservationIsAboutToRunOut(
+        string $reservedUntil,
+        string $now,
+        bool $withFundingWithdrawal,
+        bool $expected,
+    ): void {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $donation->reserveFundsUntil(new \DateTimeImmutable($reservedUntil));
+        if ($withFundingWithdrawal) {
+            $campaignFunding = new CampaignFunding(
+                new Fund('GBP', 'Test fund', null, null, FundType::Pledge),
+                '10.00',
+                '10.00',
+            );
+            $donation->addFundingWithdrawal(new FundingWithdrawal($campaignFunding, $donation, '1.00'));
+        }
+
+        $this->assertSame(
+            $expected,
+            $donation->matchingReservationIsAboutToRunOut(new \DateTimeImmutable($now), new \DateInterval('PT2M'))
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string, bool, bool}>
+     */
+    public function matchingReservationAboutToRunOutProvider(): array
+    {
+        // Donation created at 12:00 so the maximum reservation time is 12:25.
+        return [
+            'at maximum, within lead time' => ['2026-01-01T12:25:00', '2026-01-01T12:23:30', true, true],
+            'beyond maximum after confirmation, within lead time' =>
+                ['2026-01-01T12:30:00', '2026-01-01T12:28:30', true, true],
+            'at maximum, already passed' => ['2026-01-01T12:25:00', '2026-01-01T12:26:00', true, true],
+            'at maximum, not yet within lead time' => ['2026-01-01T12:25:00', '2026-01-01T12:22:59', true, false],
+            'below maximum so may still be extended' => ['2026-01-01T12:24:00', '2026-01-01T12:23:30', true, false],
+            'no match funds' => ['2026-01-01T12:25:00', '2026-01-01T12:23:30', false, false],
+        ];
+    }
+
+    public function testMatchingReservationIsNotAboutToRunOutForCancelledDonation(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:25:00'));
+        $campaignFunding = new CampaignFunding(new Fund('GBP', 'Test fund', null, null, FundType::Pledge), '10.00', '10.00');
+        $donation->addFundingWithdrawal(new FundingWithdrawal($campaignFunding, $donation, '1.00'));
+        $now = new \DateTimeImmutable('2026-01-01T12:23:30');
+        $this->assertTrue($donation->matchingReservationIsAboutToRunOut($now, new \DateInterval('PT2M')));
+
+        $donation->cancel();
+
+        $this->assertFalse($donation->matchingReservationIsAboutToRunOut($now, new \DateInterval('PT2M')));
+    }
 }
