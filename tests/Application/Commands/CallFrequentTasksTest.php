@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MatchBot\Tests\Application\Commands;
 
 use MatchBot\Application\Commands\CallFrequentTasks;
+use MatchBot\Application\Commands\CancelDonationsWithExpiringReservations;
 use MatchBot\Application\Commands\CancelStaleDonationFundTips;
 use MatchBot\Application\Commands\DeleteOldTestData;
 use MatchBot\Application\Commands\ExpireMatchFunds;
@@ -25,6 +26,7 @@ class CallFrequentTasksTest extends TestCase
     public function testRunsAllSubcommandsSuccessfully(): void
     {
         $sendStatistics = $this->mockSubcommand(SendStatistics::class);
+        $cancelDonationsWithExpiringReservations = $this->mockSubcommand(CancelDonationsWithExpiringReservations::class);
         $expireMatchFunds = $this->mockSubcommand(ExpireMatchFunds::class);
         $expirePendingMandates = $this->mockSubcommand(ExpirePendingMandates::class);
         $cancelStaleDonationFundTips = $this->mockSubcommand(CancelStaleDonationFundTips::class);
@@ -36,6 +38,7 @@ class CallFrequentTasksTest extends TestCase
             new LockFactory(new AlwaysAvailableLockStore()),
             new NullLogger(),
             $sendStatistics->reveal(),
+            $cancelDonationsWithExpiringReservations->reveal(),
             $expireMatchFunds->reveal(),
             $expirePendingMandates->reveal(),
             $cancelStaleDonationFundTips->reveal(),

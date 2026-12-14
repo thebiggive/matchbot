@@ -63,6 +63,7 @@ abstract class Command extends SymfonyCommand
             // Alphabetical list:
             AnalyzeTables::class,
             CallFrequentTasks::class,
+            CancelDonationsWithExpiringReservations::class,
             CancelStaleDonationFundTips::class,
             ClaimGiftAid::class,
             ConsumeMessagesCommand::class,

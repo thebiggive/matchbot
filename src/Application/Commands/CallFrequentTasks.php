@@ -24,6 +24,7 @@ class CallFrequentTasks extends LockingCommand
         private LockFactory $lockFactory,
         private LoggerInterface $logger,
         SendStatistics $sendStatistics,
+        CancelDonationsWithExpiringReservations $cancelDonationsWithExpiringReservations,
         ExpireMatchFunds $expireMatchFunds,
         ExpirePendingMandates $expirePendingMandates,
         CancelStaleDonationFundTips $cancelStaleDonationFundTips,
@@ -34,6 +35,7 @@ class CallFrequentTasks extends LockingCommand
         parent::__construct();
         $this->commands = [
             $sendStatistics,
+            $cancelDonationsWithExpiringReservations,
             $expireMatchFunds,
             $expirePendingMandates,
             $cancelStaleDonationFundTips,

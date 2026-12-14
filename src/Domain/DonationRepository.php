@@ -27,6 +27,13 @@ interface DonationRepository
     public function findWithExpiredMatching(\DateTimeImmutable $now): array;
 
     /**
+     * Finds Pending Stripe donations with active matching reservations due to expire within the lead time.
+     *
+     * @return UuidInterface[]
+     */
+    public function findWithMatchingReservationAboutToExpire(\DateTimeImmutable $now, \DateInterval $leadTime): array;
+
+    /**
      * @return Donation[]   Donations which, when considered in isolation, could have some or all of their match
      *                      funds swapped with higher priority matching (e.g. swapping out champion funds and
      *                      swapping in pledges). The caller shouldn't assume that *all* donations may be fully

@@ -3,6 +3,7 @@
 namespace MatchBot\IntegrationTests;
 
 use MatchBot\Application\Commands\CallFrequentTasks;
+use MatchBot\Application\Commands\CancelDonationsWithExpiringReservations;
 use MatchBot\Application\Commands\CancelStaleDonationFundTips;
 use MatchBot\Application\Commands\DeleteOldTestData;
 use MatchBot\Application\Commands\ExpireMatchFunds;
@@ -70,6 +71,7 @@ class RunConsoleCommandTest extends IntegrationTest
         $commands = [
             $this->getService(SendStatistics::class),
             $this->getService(DeleteOldTestData::class),
+            $this->getService(CancelDonationsWithExpiringReservations::class),
             $this->getService(ExpireMatchFunds::class),
             $this->getService(CancelStaleDonationFundTips::class),
             $this->getService(ExpirePendingMandates::class),

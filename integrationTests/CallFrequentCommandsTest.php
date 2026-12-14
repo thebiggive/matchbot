@@ -4,6 +4,7 @@ namespace MatchBot\IntegrationTests;
 
 use Aws\CloudWatch\CloudWatchClient;
 use MatchBot\Application\Commands\CallFrequentTasks;
+use MatchBot\Application\Commands\CancelDonationsWithExpiringReservations;
 use MatchBot\Application\Commands\CancelStaleDonationFundTips;
 use MatchBot\Application\Commands\DeleteOldTestData;
 use MatchBot\Application\Commands\ExpireMatchFunds;
@@ -54,6 +55,9 @@ class CallFrequentCommandsTest extends IntegrationTest
             'matchbot:send-statistics starting!',
             'Sent 2 metrics to CloudWatch',
             'matchbot:send-statistics complete!',
+            'matchbot:cancel-donations-with-expiring-reservations starting!',
+            'Cancelled 0 donations with expiring reservations',
+            'matchbot:cancel-donations-with-expiring-reservations complete!',
             'matchbot:expire-match-funds starting!',
             'Released 0 donations\' matching',
             'matchbot:expire-match-funds complete!',
@@ -86,6 +90,7 @@ class CallFrequentCommandsTest extends IntegrationTest
         $commands = [
             $this->getService(SendStatistics::class),
             $this->getService(DeleteOldTestData::class),
+            $this->getService(CancelDonationsWithExpiringReservations::class),
             $this->getService(ExpireMatchFunds::class),
             $this->getService(CancelStaleDonationFundTips::class),
             $this->getService(ExpirePendingMandates::class),

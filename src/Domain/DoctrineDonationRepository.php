@@ -62,6 +62,40 @@ class DoctrineDonationRepository extends SalesforceProxyRepository implements Do
     }
 
     #[\Override]
+    public function findWithMatchingReservationAboutToExpire(\DateTimeImmutable $now, \DateInterval $leadTime): array
+    {
+        $latestReservationTime = $now->add($leadTime);
+        $query = $this->getEntityManager()->createQuery(<<<'DQL'
+            SELECT d.uuid FROM MatchBot\Domain\Donation d
+            INNER JOIN d.fundingWithdrawals fw
+            WHERE d.donationStatus = :pendingStatus
+            AND d.psp = :stripePsp
+            AND d.mandate is null
+            -- No lower bound: if a previous run was missed we still want to deal with donations whose
+            -- reservation has just passed before ExpireMatchFunds releases their matching.
+            AND d.fundsReservedUntil < :latestReservationTime
+            AND d.fundsReservedUntil >= DATE_ADD(d.createdAt, :expiryMinutes, 'minute')
+            AND fw.releasedAt is null
+            GROUP BY d.id
+            ORDER BY d.fundsReservedUntil ASC
+            DQL
+        );
+
+        $query->setParameter('pendingStatus', DonationStatus::Pending->value);
+        $query->setParameter('stripePsp', \MatchBot\Domain\PaymentServiceProvider::Stripe->value);
+        $query->setParameter('latestReservationTime', $latestReservationTime);
+        $query->setParameter('expiryMinutes', Donation::expiryInterval()->i);
+        $query->setMaxResults(100);
+
+        /** @var list<array{uuid: UuidInterface}> $rows */
+        $rows = $query
+            ->disableResultCache()
+            ->getResult();
+
+        return array_map(static fn(array $row): UuidInterface => $row['uuid'], $rows);
+    }
+
+    #[\Override]
     public function findWithMatchingWhichCouldBeReplacedWithHigherPriorityAllocation(
         \DateTimeImmutable $campaignsClosedBefore,
         \DateTimeImmutable $donationsCollectedAfter,

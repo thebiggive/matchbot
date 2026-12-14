@@ -2278,8 +2278,13 @@ class Donation extends SalesforceWriteProxy
      * time the donation was created, in future may also take into account the campaign closing time.
      * @return DateTimeImmutable
      */
-    private function maxReservationTime(): \DateTimeImmutable
+    public function maxReservationTime(): \DateTimeImmutable
     {
         return $this->getCreatedDateImmutable()->add(Donation::expiryInterval());
+    }
+
+    public function reservationHasReachedMaximum(): bool
+    {
+        return $this->fundsReservedUntil !== null && $this->fundsReservedUntil >= $this->maxReservationTime();
     }
 }

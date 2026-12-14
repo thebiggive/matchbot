@@ -182,7 +182,7 @@ class DonationRepositoryTest extends IntegrationTest
         Campaign $campaign,
         DonationStatus $donationStatus,
         PaymentMethodType $paymentMethodType = PaymentMethodType::Card,
-    ): void {
+    ): Donation {
         $oldPendingDonation = Donation::fromApiModel(
             donationData: new DonationCreate(
                 currencyCode: 'GBP',
@@ -221,6 +221,38 @@ class DonationRepositoryTest extends IntegrationTest
         $em->persist($oldPendingDonation);
 
         $em->flush();
+
+        return $oldPendingDonation;
+    }
+
+    public function testItFindsOnlyMaximumLengthReservationsAboutToExpire(): void
+    {
+        // arrange
+        $campaign = $this->createCampaign();
+        $randomEmailAddress = 'email' . random_int(1000, 99999) . '@example.com';
+
+        $donationAtMaximum = $this->makeDonation($randomEmailAddress, $campaign, DonationStatus::Pending);
+        $donationAtMaximum->reserveFundsUntil($donationAtMaximum->maxReservationTime());
+        $donationWithShortReservation = $this->makeDonation($randomEmailAddress, $campaign, DonationStatus::Pending);
+        $this->getService(EntityManagerInterface::class)->flush();
+
+        $sut = $this->getService(DonationRepository::class);
+        $leadTime = new \DateInterval('PT2M');
+        $oneMinuteBeforeMaximum = $donationAtMaximum->maxReservationTime()->modify('-1 minute');
+        $twoMinutesAfterMaximum = $donationAtMaximum->maxReservationTime()->modify('+2 minutes');
+        $tenMinutesBeforeMaximum = $donationAtMaximum->maxReservationTime()->modify('-10 minutes');
+
+        // act
+        $foundJustBeforeMaximum = $sut->findWithMatchingReservationAboutToExpire($oneMinuteBeforeMaximum, $leadTime);
+        $foundAfterMaximum = $sut->findWithMatchingReservationAboutToExpire($twoMinutesAfterMaximum, $leadTime);
+        $foundWellBeforeMaximum = $sut->findWithMatchingReservationAboutToExpire($tenMinutesBeforeMaximum, $leadTime);
+
+        // assert
+        $this->assertContainsEquals($donationAtMaximum->getUuid(), $foundJustBeforeMaximum);
+        $this->assertNotContainsEquals($donationWithShortReservation->getUuid(), $foundJustBeforeMaximum);
+        // Still found once passed, in case a previous run was missed:
+        $this->assertContainsEquals($donationAtMaximum->getUuid(), $foundAfterMaximum);
+        $this->assertNotContainsEquals($donationAtMaximum->getUuid(), $foundWellBeforeMaximum);
     }
 
     /**

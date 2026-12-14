@@ -93,6 +93,12 @@ class InMemoryDonationRepository implements DonationRepository
         throw new \Exception("Method not implemented in test double");
     }
 
+    #[\Override]
+    public function findWithMatchingReservationAboutToExpire(\DateTimeImmutable $now, \DateInterval $leadTime): array
+    {
+        throw new \Exception("Method not implemented in test double");
+    }
+
     #[\Override] public function findLatestMatchedDonationWithFundingWithdrawal(CampaignFunding $campaignFunding): ?Donation
     {
         /** @var Donation[] $candidates */

@@ -1310,4 +1310,20 @@ class DonationTest extends TestCase
 
         $this->assertEquals($halfPastNoon, $donation->fundsReservedUntil);
     }
+
+    public function testReservationHasReachedMaximum(): void
+    {
+        $donation = $this->someDonation(createdAt: new \DateTimeImmutable('2026-01-01T12:00:00'));
+
+        $this->assertFalse($donation->reservationHasReachedMaximum());
+
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:24:59'));
+        $this->assertFalse($donation->reservationHasReachedMaximum());
+
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:25:00'));
+        $this->assertTrue($donation->reservationHasReachedMaximum());
+
+        $donation->reserveFundsUntil(new \DateTimeImmutable('2026-01-01T12:26:00'));
+        $this->assertTrue($donation->reservationHasReachedMaximum());
+    }
 }
