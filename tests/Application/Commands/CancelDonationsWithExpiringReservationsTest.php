@@ -74,7 +74,7 @@ class CancelDonationsWithExpiringReservationsTest extends TestCase
         $this->assertEquals(new \DateTimeImmutable('2026-01-01T12:25:00'), $donation->fundsReservedUntil);
     }
 
-    public function testExtendsReservationWhenPaymentAlreadySucceeded(): void
+    public function testLeavesReservationToExpireWithWarningWhenPaymentAlreadySucceeded(): void
     {
         $donation = $this->donationWithReservationAtMaximum();
         $donationRepository = $this->prophesize(DonationRepository::class);
@@ -87,16 +87,23 @@ class CancelDonationsWithExpiringReservationsTest extends TestCase
         $donationService = $this->prophesize(DonationService::class);
         $donationService->cancel(Argument::any())->shouldNotBeCalled();
 
+        $logger = $this->prophesize(LoggerInterface::class);
+        $logger->warning(Argument::containingString('payment intent pi_test123 has status succeeded'))
+            ->shouldBeCalledOnce();
+        $logger->error(Argument::any())->shouldNotBeCalled();
+
         $commandTester = new CommandTester($this->getCommand(
             $donationRepository,
             $donationService,
+            $logger,
             paymentIntentStatus: PaymentIntent::STATUS_SUCCEEDED,
         ));
         $commandTester->execute([]);
 
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertStringContainsString('Cancelled 0 donations with expiring reservations', $commandTester->getDisplay());
-        $this->assertEquals(new \DateTimeImmutable('2026-01-01T12:28:30'), $donation->fundsReservedUntil);
+        // Not extended, so ExpireMatchFunds will release the matching as normal.
+        $this->assertEquals(new \DateTimeImmutable('2026-01-01T12:25:00'), $donation->fundsReservedUntil);
     }
 
     public function testSkipsDonationWhoseReservationHasNotReachedMaximum(): void
@@ -162,8 +169,6 @@ class CancelDonationsWithExpiringReservationsTest extends TestCase
         $entityManager = $this->prophesize(EntityManagerInterface::class);
         $entityManager->wrapInTransaction(Argument::type(\Closure::class))
             ->will(/** @param list<\Closure> $args */ fn(array $args): mixed => $args[0]());
-        $entityManager->flush()->will(function (): void {
-        });
 
         $command = new CancelDonationsWithExpiringReservations(
             $donationRepository->reveal(),

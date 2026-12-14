@@ -28,9 +28,13 @@ use Symfony\Component\Lock\Exception\LockConflictedException;
  * payment intent instead.
  *
  * Donations that have not been confirmed can't be paid without going through our Confirm action, which checks the
- * matching, so they are left alone - the donor may choose to continue without matching. Payment intents that are
- * already processing or succeeded can no longer be cancelled, so for those we keep the matching reserved a little
- * longer for the payment to complete.
+ * matching, so they are left alone - the donor may choose to continue without matching.
+ *
+ * Payment intents that are already processing (or succeeded but not yet recorded by us) can no longer be cancelled.
+ * We deliberately don't extend their reservation, as that could hold match funds indefinitely for a donation that
+ * is never collected. Instead we log a warning for visibility and let the matching be released as normal; if the
+ * payment then does succeed DonationService::logErrorIfExpectedMatchFundsMissing raises an alarm so it can be fixed
+ * manually, e.g. by refunding the donation or finding additional match funds.
  */
 #[AsCommand(
     name: 'matchbot:cancel-donations-with-expiring-reservations',
@@ -39,8 +43,6 @@ use Symfony\Component\Lock\Exception\LockConflictedException;
 class CancelDonationsWithExpiringReservations extends LockingCommand
 {
     private const string LEAD_TIME = 'PT2M';
-
-    private const string IN_PROGRESS_RESERVATION_EXTENSION = 'PT5M';
 
     public function __construct(
         private DonationRepository $donationRepository,
@@ -95,17 +97,15 @@ class CancelDonationsWithExpiringReservations extends LockingCommand
                         case PaymentIntent::STATUS_PROCESSING:
                         case PaymentIntent::STATUS_REQUIRES_CAPTURE:
                         case PaymentIntent::STATUS_SUCCEEDED:
-                            // Too late to cancel, keep matching for the donation while the payment completes.
+                            // Too late to cancel. Matching will be released as normal; if the payment then
+                            // succeeds we get an alarm on collection that the expected matching is missing.
                             $this->logger->warning(sprintf(
-                                'Extending reservation for donation %s as payment intent %s has status %s',
+                                'Cannot cancel donation %s as payment intent %s has status %s; its matching ' .
+                                'reservation will expire and it may be collected without expected matching',
                                 $donationUuid->toString(),
                                 $paymentIntentId,
                                 $paymentIntentStatus,
                             ));
-                            $donation->reserveFundsUntil(
-                                $now->add(new \DateInterval(self::IN_PROGRESS_RESERVATION_EXTENSION))
-                            );
-                            $this->entityManager->flush();
                             return false;
                         default:
                             // Not confirmed (or already cancelled); can't be paid without our Confirm action.
