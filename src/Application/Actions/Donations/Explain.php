@@ -110,6 +110,8 @@ class Explain extends Action
             |> (fn($d) => \implode("\n", $d)));
 
 
+        $text .= "\n\nMatching Expected by Donor (should never exceed actual matching):\n";
+        $text .= $donation->expectedMatchAmount->format();
         $text .= "\n\nFunding Withdrawals:\n\n";
 
         $fundingWithdrawals = $donation->getFundingWithdrawalsIncludingReleased()->toArray();
