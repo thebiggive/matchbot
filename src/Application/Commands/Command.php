@@ -61,6 +61,7 @@ abstract class Command extends SymfonyCommand
         // @mago-expect analysis:less-specific-nested-return-statement -- Psalm knows the type is right, Mago doesn't.
         return array_map($c->get(...), [
             // Alphabetical list:
+            AnalyzeTables::class,
             CallFrequentTasks::class,
             CancelStaleDonationFundTips::class,
             ClaimGiftAid::class,
