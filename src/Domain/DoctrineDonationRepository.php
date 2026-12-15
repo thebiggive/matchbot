@@ -294,7 +294,7 @@ DQL);
          */
         $result = $query->getOneOrNullResult(Query::HYDRATE_ARRAY);
 
-        if ($result === null || $result['donationCount'] < 20) {
+        if ($result === null || $result['donationCount'] < 30) {
             return null;
         }
 
