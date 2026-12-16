@@ -7,7 +7,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Actions\RegularGivingMandate\MandateCollectionRepeatedlyFailed;
 use MatchBot\Application\Matching\Adapter as MatchingAdapter;
 use MatchBot\Application\Matching\Allocator;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Application\Notifier\StripeChatterInterface;
+use MatchBot\Application\Settings;
 use MatchBot\Client\RyftClient;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\Campaign;
@@ -259,6 +261,7 @@ class RegularGivingNotifierTest extends TestCase
             DonationSequenceNumber::of(2),
             $donor,
             $campaign,
+            ReservationMode::Reservation,
         );
 
         $secondDonation->setTransactionId('transaction_id');
@@ -368,6 +371,7 @@ class RegularGivingNotifierTest extends TestCase
             $rateLimiterFactory,
             $this->sut,
             $this->createStub(RyftClient::class),
+            Settings::stubSettings(),
         );
 
         $paymentIntent = new PaymentIntent();

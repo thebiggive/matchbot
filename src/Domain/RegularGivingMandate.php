@@ -6,6 +6,7 @@ use DateTimeInterface;
 use Doctrine\ORM\Mapping as ORM;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\AssertionFailedException;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\DomainException\NonCancellableStatus;
 use MatchBot\Domain\DomainException\RegularGivingCollectionEndPassed;
 use Ramsey\Uuid\Uuid;
@@ -305,6 +306,7 @@ class RegularGivingMandate extends SalesforceWriteProxy
         DonationSequenceNumber $sequenceNumber,
         DonorAccount $donor,
         Campaign $campaign,
+        ReservationMode $reservationMode,
         bool $requireActiveMandate = true,
         ?\DateTimeImmutable $expectedActivationDate = null,
     ): Donation {
@@ -390,7 +392,7 @@ class RegularGivingMandate extends SalesforceWriteProxy
             );
         }
 
-        $donation->preAuthorize($preAuthorizationDate);
+        $donation->preAuthorize($preAuthorizationDate, $reservationMode);
 
         return $donation;
     }

@@ -3,6 +3,7 @@
 namespace MatchBot\IntegrationTests;
 
 use Doctrine\ORM\EntityManagerInterface;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\DayOfMonth;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
@@ -68,6 +69,7 @@ class RegularGivingDonationRepositoryTest extends IntegrationTest
                 DonationSequenceNumber::of(2),
                 $donor,
                 $campaign,
+                ReservationMode::Reservation,
                 requireActiveMandate: true
             );
         } else {
@@ -75,6 +77,7 @@ class RegularGivingDonationRepositoryTest extends IntegrationTest
                 DonationSequenceNumber::of(2),
                 $donor,
                 $campaign,
+                ReservationMode::Reservation,
                 requireActiveMandate: false,
                 expectedActivationDate: $atDateTime
             );
@@ -95,7 +98,7 @@ class RegularGivingDonationRepositoryTest extends IntegrationTest
         list($donation) = $this->arrange(true, $atDateTime);
         $sut = $this->getService(DonationRepository::class);
 
-        $donation->preAuthorize($atDateTime);
+        $donation->preAuthorize($atDateTime, ReservationMode::Reservation);
         $this->getService(EntityManagerInterface::class)->flush();
         $donations = $sut->findDonationsToSetPaymentIntent($atDateTime, 10);
         $relevantDonations = array_values(array_filter($donations, fn(Donation $d) => ($d === $donation)));
@@ -122,7 +125,7 @@ class RegularGivingDonationRepositoryTest extends IntegrationTest
         list($donation) = $this->arrange(false, $atDateTime);
         $sut = $this->getService(DonationRepository::class);
 
-        $donation->preAuthorize($atDateTime);
+        $donation->preAuthorize($atDateTime, ReservationMode::Reservation);
         $this->getService(EntityManagerInterface::class)->flush();
 
         $donations = $sut->findDonationsToSetPaymentIntent($atDateTime, 10);

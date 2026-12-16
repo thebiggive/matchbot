@@ -7,6 +7,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Exception\ClientException;
 use MatchBot\Application\Assertion;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\DomainException\AccountDetailsMismatch;
 use MatchBot\Domain\DomainException\BadCommandException;
@@ -275,6 +276,7 @@ readonly class RegularGivingService
                 $lastSequenceNumber->next(),
                 $donor,
                 $campaign,
+                ReservationMode::Reservation,
             );
         } catch (RegularGivingCollectionEndPassed $e) {
             $mandate->campaignEnded();
@@ -327,6 +329,7 @@ readonly class RegularGivingService
             DonationSequenceNumber::of($number),
             $donor,
             $campaign,
+            ReservationMode::Reservation,
             requireActiveMandate: false,
             expectedActivationDate: $this->clock->now()
         );

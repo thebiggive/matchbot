@@ -7,8 +7,10 @@ use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use MatchBot\Application\HttpModels\DonationCreate;
 use MatchBot\Application\Matching\Adapter;
 use MatchBot\Application\Matching\Allocator;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Application\Notifier\StripeChatterInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use MatchBot\Application\Settings;
 use MatchBot\Client\RyftClient;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\Campaign;
@@ -207,6 +209,7 @@ class DonationServiceTest extends TestCase
             DonationSequenceNumber::of(2),
             $donor,
             TestCase::someCampaign(),
+            ReservationMode::Reservation,
         );
 
         $this->donorAccountRepoProphecy->findByStripeIdOrNull($stripeCustomerId)->willReturn($donor);
@@ -281,6 +284,7 @@ class DonationServiceTest extends TestCase
             confirmRateLimitFactory: $stubRateLimiter,
             regularGivingNotifier: $this->createStub(RegularGivingNotifier::class),
             ryftClient: $this->ryftProphecy->reveal(),
+            settings: Settings::stubSettings(),
         );
     }
 
@@ -326,6 +330,7 @@ class DonationServiceTest extends TestCase
             confirmRateLimitFactory: $rateLimiterFactory,
             regularGivingNotifier: $this->createStub(RegularGivingNotifier::class),
             ryftClient: $this->createStub(RyftClient::class),
+            settings: Settings::stubSettings(),
         );
 
 

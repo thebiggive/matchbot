@@ -160,7 +160,7 @@ DQL);
     #[\Override]
     public function findNotFullyMatchedToCampaignsWhichClosedSince(\DateTimeImmutable $closedSinceDate): array
     {
-        $now = (new DateTime('now'));
+        $now = new DateTime('now');
         $qb = $this->getEntityManager()->createQueryBuilder()
             ->select('d')
             ->from(Donation::class, 'd')
@@ -294,7 +294,7 @@ DQL);
          */
         $result = $query->getOneOrNullResult(Query::HYDRATE_ARRAY);
 
-        if ($result === null || $result['donationCount'] < 20) {
+        if ($result === null || $result['donationCount'] < 30) {
             return null;
         }
 

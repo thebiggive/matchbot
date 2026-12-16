@@ -250,6 +250,7 @@ class UpdateHandlesLockExceptionTest extends TestCase
                 confirmRateLimitFactory: $stubRateLimiter,
                 regularGivingNotifier: $this->createStub(RegularGivingNotifier::class),
                 ryftClient: $this->createStub(RyftClient::class),
+                settings: Settings::fromEnvVars(getenv()),
             ),
             settings: Settings::fromEnvVars(getenv()),
         );

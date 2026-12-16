@@ -242,7 +242,7 @@ class Settings
     {
         $value = $env[$varName] ?? null;
 
-        if ((! is_string($value))) {
+        if (!is_string($value)) {
             if ($throwIfMissing) {
                 throw new \Exception("Required environment variable $varName is missing.");
             }
@@ -275,6 +275,19 @@ class Settings
     public static function fromEnvVars(array $env): self
     {
         return new self($env);
+    }
+
+    /** Minimal production-like settings for use in tests. */
+    public static function stubSettings(): self
+    {
+        return self::fromEnvVars([
+            'SALESFORCE_CLIENT_TIMEOUT' => '10',
+            'MYSQL_HOST' => '',
+            'MYSQL_SCHEMA' => '',
+            'MYSQL_USER' => '',
+            'MYSQL_PASSWORD' => '',
+            'REDIS_HOST' => '_',
+        ]);
     }
 
     /**

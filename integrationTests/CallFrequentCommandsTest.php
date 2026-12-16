@@ -69,9 +69,6 @@ class CallFrequentCommandsTest extends IntegrationTest
             'matchbot:delete-old-test-funds complete!',
             'matchbot:update-approx-campaign-status starting!',
             'matchbot:update-approx-campaign-status complete!',
-            'matchbot:patch-campaign-funding-58084 starting!',
-            'CampaignFunding 58084 not found (likely not in this environment). Skipping.',
-            'matchbot:patch-campaign-funding-58084 complete!',
             'matchbot:tick complete!',
             '',
         ]);

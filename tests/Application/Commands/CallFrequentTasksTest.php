@@ -9,7 +9,6 @@ use MatchBot\Application\Commands\CancelStaleDonationFundTips;
 use MatchBot\Application\Commands\DeleteOldTestData;
 use MatchBot\Application\Commands\ExpireMatchFunds;
 use MatchBot\Application\Commands\ExpirePendingMandates;
-use MatchBot\Application\Commands\PatchCampaignFunding58084;
 use MatchBot\Application\Commands\SendStatistics;
 use MatchBot\Application\Commands\UpdateApproxCampaignStatus;
 use MatchBot\Application\Commands\UpdateCampaignDonationStats;
@@ -32,7 +31,6 @@ class CallFrequentTasksTest extends TestCase
         $updateCampaignDonationStats = $this->mockSubcommand(UpdateCampaignDonationStats::class);
         $deleteOldTestFunds = $this->mockSubcommand(DeleteOldTestData::class);
         $updateApproxCampaignStatus = $this->mockSubcommand(UpdateApproxCampaignStatus::class);
-        $patchCampaignFunding58084 = $this->mockSubcommand(PatchCampaignFunding58084::class);
 
         $command = new CallFrequentTasks(
             new LockFactory(new AlwaysAvailableLockStore()),
@@ -44,7 +42,6 @@ class CallFrequentTasksTest extends TestCase
             $updateCampaignDonationStats->reveal(),
             $deleteOldTestFunds->reveal(),
             $updateApproxCampaignStatus->reveal(),
-            $patchCampaignFunding58084->reveal(),
         );
         $command->setLockFactory(new LockFactory(new AlwaysAvailableLockStore()));
         $command->setLogger(new NullLogger());

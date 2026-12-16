@@ -18,6 +18,7 @@ use MatchBot\Application\Environment;
 use MatchBot\Application\Fees\Calculator;
 use MatchBot\Application\HttpModels\DonationCreate;
 use MatchBot\Application\LazyAssertionException;
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\DomainException\CannotRemoveGiftAid;
 use MatchBot\Domain\DomainException\ExpectedMatchFundsNotFound;
 use MatchBot\Domain\DomainException\RegularGivingDonationTooOldToCollect;
@@ -158,7 +159,7 @@ class Donation extends SalesforceWriteProxy
      * @psalm-suppress UnusedProperty - will be used soon.
      */
     #[ORM\Embedded()]
-    private Money $expectedMatchAmount;
+    private(set) Money $expectedMatchAmount;
 
     /**
      * Time until which match any reserved match funds should be kept, *even*
@@ -599,8 +600,7 @@ class Donation extends SalesforceWriteProxy
     {
         return match ($paymentMethodType) {
             PaymentMethodType::CustomerBalance => self::MAXIMUM_CUSTOMER_BALANCE_DONATION,
-            PaymentMethodType::Card => self::MAXIMUM_CARD_DONATION,
-            PaymentMethodType::PayByBank => self::MAXIMUM_CARD_DONATION,
+            PaymentMethodType::Card, PaymentMethodType::PayByBank => self::MAXIMUM_CARD_DONATION,
         };
     }
 
@@ -725,7 +725,7 @@ class Donation extends SalesforceWriteProxy
             'giftAid' => $this->hasGiftAid(),
             'homeAddress' => $this->getDonorHomeAddressLine1(),
             'homePostcode' => $this->getDonorHomePostcode(),
-            'isOrganisationDonor' => empty($this->donorFirstName) && $this->getDonorLastName(true),
+            'isOrganisationDonor' => ($this->donorFirstName === null || $this->donorFirstName === '') && $this->getDonorLastName(true),
             'lastName' => $this->getDonorLastName(true),
             'matchedAmount' => $this->matchedAmount()->toMajorUnitFloat(),
             'matchReservedAmount' => 0,
@@ -1005,16 +1005,18 @@ class Donation extends SalesforceWriteProxy
                 [FundType::ChampionFund, true, true] => throw new \LogicException("impossible status"),
                 [FundType::ChampionFund, true, false] => 'amountMatchedByChampionFunds',
                 [FundType::ChampionFund, false, true] => 'amountPreauthorizedFromChampionFunds',
-                [FundType::ChampionFund, false, false] => 'amountMatchedOther',
 
                 [FundType::Pledge, true, true] => throw new \LogicException("impossible status"),
-                [FundType::Pledge, true, false] => 'amountMatchedByPledges',
                 [FundType::Pledge, false, true] => throw new \RuntimeException("unexpected pre-authed donation using pledge fund"),
-                [FundType::Pledge, false, false] => 'amountMatchedOther',
 
                 [FundType::TopupPledge, true, true] => throw new \LogicException("impossible status"),
-                [FundType::TopupPledge, true, false] => 'amountMatchedByPledges',
                 [FundType::TopupPledge, false, true] => throw new \RuntimeException("unexpected pre-authed donation using top-up pledge fund"),
+
+                [FundType::Pledge, true, false],
+                [FundType::TopupPledge, true, false] => 'amountMatchedByPledges',
+
+                [FundType::ChampionFund, false, false],
+                [FundType::Pledge, false, false],
                 [FundType::TopupPledge, false, false] => 'amountMatchedOther',
             };
 
@@ -1652,7 +1654,7 @@ class Donation extends SalesforceWriteProxy
 
         $this->chargeId = $chargeId;
         $this->donationStatus = DonationStatus::Collected;
-        $this->collectedAt = (new \DateTimeImmutable("@$chargeCreationTimestamp"));
+        $this->collectedAt = new \DateTimeImmutable("@$chargeCreationTimestamp");
         if ($originalFeeFractional !== null) {
             $this->setOriginalPspFeeFractional($originalFeeFractional);
         }
@@ -1760,9 +1762,9 @@ class Donation extends SalesforceWriteProxy
      * This method returning true does *NOT* indicate that the donor has chosen to definitely donate - that must be
      * established based on other info (e.g. because they sent a confirmation request).
      */
-    public function assertIsReadyToConfirm(\DateTimeImmutable $at): true
+    public function assertIsReadyToConfirm(\DateTimeImmutable $at, ReservationMode $reservationMode): true
     {
-        $assertions = $this->assertionsForConfirmOrPreAuth()
+        $assertions = $this->assertionsForConfirmOrPreAuth($reservationMode)
             ->that($this->getCampaign()->isOpenForFinalising($at))
             ->that($this->hasCharityFee());
 
@@ -1778,9 +1780,9 @@ class Donation extends SalesforceWriteProxy
     /**
      * Authorises BG to collect this donation at the given date in the future.
      */
-    public function preAuthorize(DateTimeImmutable $paymentDate): void
+    public function preAuthorize(DateTimeImmutable $paymentDate, ReservationMode $reservationMode): void
     {
-        $this->assertionsForConfirmOrPreAuth()->verifyNow();
+        $this->assertionsForConfirmOrPreAuth($reservationMode)->verifyNow();
         $this->preAuthorizationDate = $paymentDate;
         $this->donationStatus = DonationStatus::PreAuthorized;
     }
@@ -1962,7 +1964,7 @@ class Donation extends SalesforceWriteProxy
      * NOT include an assertion that the donation has a transaction ID, as that is only required for confirmation, not
      * for pre-auth.
      */
-    private function assertionsForConfirmOrPreAuth(): \Assert\LazyAssertion
+    private function assertionsForConfirmOrPreAuth(ReservationMode $reservationMode): \Assert\LazyAssertion
     {
         return Assert::lazy()
             ->that($this->donorLastName, 'donorLastName')->notNull('Missing Donor Last Name')
@@ -1972,7 +1974,7 @@ class Donation extends SalesforceWriteProxy
             ->that($this->tbgComms)->notNull('Missing tbgComms preference')
             ->that($this->charityComms)->notNull('Missing charityComms preference')
             ->that($this->donationStatus, 'donationStatus')
-            ->that($this->hasExpectedMatchingReserved(), 'matchedAmount')
+            ->that($this->hasExpectedMatchingReserved($reservationMode), 'matchedAmount')
             ->that($this->donationStatus)->inArray(
                 [DonationStatus::Pending, DonationStatus::PreAuthorized],
                 "Donation status is '{$this->donationStatus->value}', must be " .
@@ -1980,9 +1982,12 @@ class Donation extends SalesforceWriteProxy
             );
     }
 
-    public function hasExpectedMatchingReserved(): bool
+    public function hasExpectedMatchingReserved(ReservationMode $reservationMode): bool
     {
-        return $this->getFundingWithdrawalTotalAsObject()->amountInPence() >= $this->expectedMatchAmount->amountInPence();
+        return match ($reservationMode) {
+            ReservationMode::Reservation => $this->getFundingWithdrawalTotalAsObject()->amountInPence() >= $this->expectedMatchAmount->amountInPence(),
+            ReservationMode::NoReservation => true,
+        };
     }
 
     /**
@@ -2245,6 +2250,27 @@ class Donation extends SalesforceWriteProxy
         // allow the donor to keep the funds reserved until five minutes later or the donation has reached its
         // expiry time, whichever happens sooner:
         $this->fundsReservedUntil = min($at->modify('+5 minutes'), $this->maxReservationTime());
+    }
+
+    /**
+     * Extends the funding reservation time as required when the donor has confirmed they intend to make the donation.
+     * At this point it's especially important that the funds stay reserved as the next step in confirmation will be
+     * handled by Stripe not by us and so we don't have the ability to reject it on the basis that the funds they expect
+     * have been lost. The plan then is to try and make sure that almost never happens, and if it does generate an alarm
+     * for the BG team to correct things after.
+     *
+     * We allow at least 10 minutes mainly the donor to complete 3DS checks which could involve e.g. finding a card
+     * reader in a draw.
+     */
+    public function extendReservationForConfirmation(DateTimeImmutable $at, ReservationMode $reservationMode): void
+    {
+        if (! $this->getFundingWithdrawalTotalAsObject()->equals($this->expectedMatchAmount) && $reservationMode !== ReservationMode::NoReservation) {
+            throw new ExpectedMatchFundsNotFound('The expected funds for this donation are already not reserved');
+        }
+
+        // allow the donor to keep the funds reserved until ten minutes later or the donation has reached its
+        // expiry time, whichever happens LATER:
+        $this->fundsReservedUntil = max($at->modify('+10 minutes'), $this->maxReservationTime());
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace MatchBot\Tests\Domain;
 
+use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Domain\Campaign;
 use MatchBot\Domain\Country;
 use MatchBot\Domain\Currency;
@@ -77,6 +78,7 @@ class RegularGivingMandateTest extends TestCase
             DonationSequenceNumber::of(1),
             $donor,
             self::someCampaign(),
+            ReservationMode::Reservation,
         );
     }
 
@@ -110,7 +112,8 @@ class RegularGivingMandateTest extends TestCase
         $mandate->createPreAuthorizedDonation(
             DonationSequenceNumber::of(2),
             $this->someDonor(),
-            $campaign
+            $campaign,
+            ReservationMode::Reservation
         );
     }
 
@@ -149,6 +152,7 @@ class RegularGivingMandateTest extends TestCase
             DonationSequenceNumber::of($sequenceNo),
             $donor,
             self::someCampaign(),
+            ReservationMode::Reservation,
         );
         $this->assertEquals(
             (new \DateTimeImmutable(

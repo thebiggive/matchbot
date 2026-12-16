@@ -3,6 +3,7 @@
 namespace MatchBot\Tests\Domain;
 
 use Doctrine\ORM\EntityManagerInterface;
+use MatchBot\Application\Settings;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\Campaign;
 use MatchBot\Domain\CampaignFunding;
