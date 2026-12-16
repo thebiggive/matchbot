@@ -55,6 +55,9 @@ class Settings
     /** @var array{apiKey: non-empty-string, accountWebhookSecret: string, connectAppWebhookSecret: string} */
     public array $stripe;
 
+    /** @todo replace hard-coded instances with this */
+    public const UK_TIMEZONE = 'Europe/London';
+
     /** @var array{publicKey?: non-empty-string, secretKey?: non-empty-string} */
     public array $ryft;
 
