@@ -307,7 +307,7 @@ class DonationService
                 $ryftPaymentSessionId
             );
 
-            $countryCode = $paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'];
+            $countryCode = $paymentSession['paymentMethod']['card']['binDetails']['issuerCountry'] ?? null;
 
             if ($countryCode === null) {
                 $this->logger->warning("Null country on card for donation {$donation->getUuid()}");
@@ -326,7 +326,7 @@ class DonationService
         $this->updateDonationFeesFromConfirmationTokenOrCard($donation, $confirmationToken, $card);
 
         if ($psp === PaymentServiceProvider::Ryft) {
-            /** @var array{amount: int, id: string, paymentMethod: array{card: array{scheme: string, binDetails: array{issuerCountry: string}}}} $paymentSession */
+            /** @var array{amount: int, id: string, paymentMethod: array{card: array{scheme: string, binDetails?: array{issuerCountry: string}}}} $paymentSession */
             \assert(isset($ryftAccountId)); // @phpstan-ignore isset.variable (psalm still needs this)
 
             // The session amount is independent of the fee and should match the donor's fixed payment amount.
