@@ -7,6 +7,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\Environment;
 use MatchBot\Application\Matching\ReservationMode;
+use MatchBot\Application\Settings;
 use MatchBot\Domain\Campaign;
 use MatchBot\Domain\CampaignRepository;
 use MatchBot\Domain\Country;
@@ -65,7 +66,7 @@ class SetupTestMandate extends LockingCommand
         ClockInterface $clock,
     ) {
         parent::__construct();
-        $this->now = $clock->now()->setTimezone(new \DateTimeZone('Europe/London'));
+        $this->now = $clock->now()->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE));
     }
 
     #[\Override]

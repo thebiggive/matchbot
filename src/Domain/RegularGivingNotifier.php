@@ -5,6 +5,7 @@ namespace MatchBot\Domain;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\Email\EmailMessage;
 use MatchBot\Application\Messenger\EmailRequest;
+use MatchBot\Application\Settings;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -18,7 +19,7 @@ class RegularGivingNotifier
         private readonly DonorAccountRepository $donorAccountRepository,
         private readonly ClockInterface $clock
     ) {
-        $this->tz = new \DateTimeZone('Europe/London');
+        $this->tz = new \DateTimeZone(Settings::UK_TIMEZONE);
     }
 
     public function notifyNewMandateCreated(
