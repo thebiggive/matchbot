@@ -95,7 +95,7 @@ class RyftClient
      *     paymentMethod: array{
      *       card: array{
      *          scheme: string,
-     *          binDetails: array{issuerCountry: string|null}
+     *          binDetails?: array{issuerCountry: string|null}
      *       }
      *     }
      * }
