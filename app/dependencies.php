@@ -86,6 +86,10 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\RedisStore;
+use Symfony\Component\Mailer\EventListener\MessageListener;
+use Symfony\Component\Mailer\Mailer;
+
+
 use Symfony\Component\Messenger\Bridge\AmazonSqs\Middleware\AddFifoStampMiddleware;
 use Symfony\Component\Messenger\Command\ConsumeMessagesCommand;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
@@ -97,6 +101,8 @@ use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
 use Symfony\Component\Messenger\RoutableMessageBus;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocator;
 use Symfony\Component\Messenger\Transport\TransportInterface;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Header\Headers;
 use Symfony\Component\Notifier\Bridge\Slack\SlackTransport;
 use Symfony\Component\Notifier\Chatter;
 use Symfony\Component\Notifier\ChatterInterface;
@@ -731,6 +737,20 @@ return function (ContainerBuilder $containerBuilder) {
                 siteKey: $FCSettings['site_key'],
                 logger: $c->get(LoggerInterface::class)
             );
-        }
+        },
+
+        \Symfony\Component\Mailer\MailerInterface::class => static function (ContainerInterface $c): \Symfony\Component\Mailer\MailerInterface {
+            $settings = $c->get(Settings::class);
+
+            $headers = new Headers()
+                ->addMailboxListHeader('From', [new Address($settings->senderAddress)]);
+
+            $dispatcher = new EventDispatcher();
+            $dispatcher->addSubscriber(new MessageListener($headers));
+
+            $transport = Symfony\Component\Mailer\Transport::fromDsn($settings->mailerDSN, $dispatcher);
+
+            return new Symfony\Component\Mailer\Mailer($transport);
+        },
     ]);
 };

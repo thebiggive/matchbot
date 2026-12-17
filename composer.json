@@ -60,6 +60,7 @@
         "symfony/console": "^8.1",
         "symfony/event-dispatcher": "^8.1",
         "symfony/lock": "^8.1",
+        "symfony/mailer": "^8.1",
         "symfony/messenger": "^8.1",
         "symfony/notifier": "^8.1",
         "symfony/polyfill-php84": "^1.33",
