@@ -55,6 +55,8 @@ class Settings
     /** @var array{apiKey: non-empty-string, accountWebhookSecret: string, connectAppWebhookSecret: string} */
     public array $stripe;
 
+    public final const string UK_TIMEZONE = 'Europe/London';
+
     /** @var array{publicKey?: non-empty-string, secretKey?: non-empty-string} */
     public array $ryft;
 
@@ -71,6 +73,13 @@ class Settings
      * basis only.
      */
     public bool $enableNoReservationsMode;
+
+    /**
+     * Used to send mail direct, in cases where we don't need the extra complexity of routing through our custom
+     * Mailer service.
+     */
+    public string $mailerDSN;
+    public string $senderAddress;
 
     /**
      * @param array<string, string> $env
@@ -220,6 +229,9 @@ class Settings
             'site_key' => $this->getStringEnv($env, 'FRIENDLY_CAPTCHA_SITE_KEY', false),
             'secret_key' =>  $this->getStringEnv($env, 'FRIENDLY_CAPTCHA_SECRET_KEY', false),
         ];
+
+        $this->senderAddress = $this->getStringEnv($env, varName: 'SENDER_ADDRESS', throwIfMissing: false);
+        $this->mailerDSN = $this->getStringEnv($env, varName: 'MAILER_DSN', throwIfMissing: false);
     }
 
     /** @param array<string, string> $env

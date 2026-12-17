@@ -4,6 +4,7 @@ namespace MatchBot\Application\Messenger\Handler;
 
 use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Messenger\StripePayout;
+use MatchBot\Application\Settings;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationRepository;
 use MatchBot\Domain\DonationStatus;
@@ -390,7 +391,7 @@ class StripePayoutHandler
         // However we not uncommonly see delays up to a few months after a big campaign, before a small minority of
         // charities complete Stripe-required info and make themselves eligible to receive a payout. For now
         // we leave 6 months before we start firing alarms for devs in situations like that.
-        $tz = new \DateTimeZone('Europe/London');
+        $tz = new \DateTimeZone(Settings::UK_TIMEZONE);
         $fromDate = $payoutCreated->sub(new \DateInterval('P6M'))->setTimezone($tz);
         $toDate = $payoutCreated->add(new \DateInterval('P1D'))->setTimezone($tz);
 

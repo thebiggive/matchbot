@@ -7,6 +7,7 @@ use Doctrine\ORM\Mapping as ORM;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\AssertionFailedException;
 use MatchBot\Application\Matching\ReservationMode;
+use MatchBot\Application\Settings;
 use MatchBot\Domain\DomainException\NonCancellableStatus;
 use MatchBot\Domain\DomainException\RegularGivingCollectionEndPassed;
 use Ramsey\Uuid\Uuid;
@@ -269,7 +270,7 @@ class RegularGivingMandate extends SalesforceWriteProxy
     {
         // Convert to Europe/London timezone for all business logic calculations
         // This ensures consistent behavior regardless of input timezone
-        $londonTimezone = new \DateTimeZone('Europe/London');
+        $londonTimezone = new \DateTimeZone(Settings::UK_TIMEZONE);
         $londonDateTime = $currentDateTime->setTimezone($londonTimezone);
 
         // Now perform all date calculations using London time

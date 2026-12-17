@@ -6,6 +6,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\RequestOptions;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\Environment;
 use MatchBot\Domain\Donation as DonationModel;
@@ -303,11 +304,80 @@ class RyftClient
     /**
      * @return array<string,string>
      */
-    private function headers(RyftAccountId $ryftAccountId): array
+    private function headers(RyftAccountId|null $ryftAccountId): array
     {
         return [
             'Authorization' => $this->secretKey,
-            'Account' => $ryftAccountId->ryftAccountId,
+            ...($ryftAccountId ? ['Account' => $ryftAccountId->ryftAccountId] : []),
         ];
+    }
+
+    /**
+     * Returns a list of all Ryft payment sessions created between the given DateTimes
+     *
+     * See https://developer.ryftpay.com/documentation/api/reference/openapi/payments/paymentsessiongetbetweentimestamps
+     *
+     * @return list<RyftPaymentSession>
+     *
+     */
+    public function getTransactionsBetweenTimestamps(\DateTimeImmutable $from, \DateTimeImmutable $to)
+    {
+        $request = new Request(
+            method: 'GET',
+            uri: $this->apiPrefix . 'payment-sessions/',
+            headers: $this->headers(null),
+        );
+
+        try {
+            $response = $this->client->send($request, [RequestOptions::QUERY => [
+                'startTimestamp' => $from->getTimestamp(),
+                'endTimestamp' => $to->getTimestamp(),
+                'ascending' => 'true',
+                'limit' => 50, // max allowed
+                'startsAfter' => null // todo - use this to requested paginated results.
+            ]]);
+        } catch (\GuzzleHttp\Exception\BadResponseException $ex) {
+            $this->log->error("Error getting transactions from Ryft for period starting {$from->format('c')}: " .
+            $ex->getResponse()->getBody()->getContents());
+
+            throw $ex;
+        }
+
+        $responseContents = $response->getBody()->getContents();
+
+//        echo "\n\n\n";
+//        \var_dump($response->getHeaders());
+//        echo $responseContents;
+//        echo "\n\n\n";
+
+        /** @var array<string, mixed> $decodedResponse */
+        $decodedResponse = json_decode($responseContents, associative: true, flags: \JSON_THROW_ON_ERROR);
+
+        /**
+         * list of properties on item selected by us from Ryft docs - more are available but will be
+         * ignored for now.
+         *
+         * @var array{
+         *     items: list<array{
+         *     id: string,
+         *     currency: string,
+         *     amount: integer,
+         *     metadata: array<string, mixed>,
+         *     createdTimestamp: integer,
+         * }>, paginationToken: string} $responseData
+         */
+        $responseData = $decodedResponse;
+
+        return array_map(
+            fn(array $item) => new RyftPaymentSession(
+                id: $item['id'],
+                currency: $item['currency'],
+                amount: $item['amount'],
+                metadata: $item['metadata'],
+                createdTimestamp: $item['createdTimestamp'],
+                rawData: $item,
+            ),
+            $responseData['items']
+        );
     }
 }
