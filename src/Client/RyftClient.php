@@ -332,12 +332,14 @@ class RyftClient
             $response = $this->client->send($request, [RequestOptions::QUERY => [
                 'startTimestamp' => $from->getTimestamp(),
                 'endTimestamp' => $to->getTimestamp(),
-                'ascending' => true,
+                'ascending' => 'true',
                 'limit' => 50, // max allowed
                 'startsAfter' => null // todo - use this to requested paginated results.
             ]]);
         } catch (\GuzzleHttp\Exception\BadResponseException $ex) {
-            $this->log->error("Error getting transactions from Ryft for period starting {$from->format('c')}");
+            $this->log->error("Error getting transactions from Ryft for period starting {$from->format('c')}: " .
+            $ex->getResponse()->getBody()->getContents());
+
             throw $ex;
         }
 
