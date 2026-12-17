@@ -740,13 +740,19 @@ return function (ContainerBuilder $containerBuilder) {
         \Symfony\Component\Mailer\MailerInterface::class => static function (ContainerInterface $c): \Symfony\Component\Mailer\MailerInterface {
             $settings = $c->get(Settings::class);
 
-            $headers = new Headers()
-                ->addMailboxListHeader('From', [new Address($settings->senderAddress)]);
+            $headers = new Headers();
+            if ($settings->senderAddress !== 'Env var SENDER_ADDRESS not set') {
+                $headers->addMailboxListHeader('From', [new Address($settings->senderAddress)]);
+            }
 
             $dispatcher = new EventDispatcher();
             $dispatcher->addSubscriber(new MessageListener($headers));
 
-            $transport = Symfony\Component\Mailer\Transport::fromDsn($settings->mailerDSN, $dispatcher);
+            if ($settings->mailerDSN != 'Env var MAILER_DSN not set') {
+                $transport = Symfony\Component\Mailer\Transport::fromDsn($settings->mailerDSN, $dispatcher);
+            } else {
+                $transport = Symfony\Component\Mailer\Transport::fromDsn('null://null', $dispatcher);
+            }
 
             return new Symfony\Component\Mailer\Mailer($transport);
         },
