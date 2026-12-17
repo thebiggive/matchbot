@@ -349,7 +349,7 @@ class RyftClient
 //        \var_dump($response->getHeaders());
 //        echo $responseContents;
 //        echo "\n\n\n";
-        
+
         /** @var array<string, mixed> $decodedResponse */
         $decodedResponse = json_decode($responseContents, associative: true, flags: \JSON_THROW_ON_ERROR);
 
