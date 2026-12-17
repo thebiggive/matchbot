@@ -42,7 +42,9 @@ class GenerateRyftDonationReport extends LockingCommand
 
         $yesterdayStart = $now->modify('-1 day')
             ->setTime(0, 0, 0);
-        $yesterdayEnd = $now->setTime(0, 0, 0);
+
+        // temporarily including donations up to now instead of just from Yesterday for testing.
+        $yesterdayEnd = $now; // ;->setTime(0, 0, 0);
 
         // on my local this is coming back empty even if I change $yesterdayEnd to $now and run the command after making
         // a ryft donation. Not sure if that's a code issue or something specific to the local env.
