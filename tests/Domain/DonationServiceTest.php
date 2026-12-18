@@ -620,12 +620,13 @@ class DonationServiceTest extends TestCase
             EmailAddress::of('john.doe@example.com'),
             Money::fromNumericStringGBP('1.00'), // Trait helper's default has £1 tip.
             RefundScope::tip,
+            Argument::type('string'),
         )
             ->willReturn(new Refund())
             ->shouldBeCalledOnce();
 
         $this->sut = $this->getDonationService();
-        $this->sut->refund($donation, RefundScope::tip);
+        $this->sut->refund($donation, RefundScope::tip, '6f947a28-633b-4f90-b2d8-c088e74c54a7');
     }
 
     public function testFullRefundRyft(): void
@@ -660,7 +661,7 @@ class DonationServiceTest extends TestCase
             ->shouldBeCalledOnce();
 
         $this->sut = $this->getDonationService();
-        $this->sut->refund($donation, RefundScope::full);
+        $this->sut->refund($donation, RefundScope::full, '6f947a28-633b-4f90-b2d8-c088e74c54a7');
     }
 
     public function testCancelStripeDonationReleasesMatchFundsAfterSuccessfulStripeCancel(): void

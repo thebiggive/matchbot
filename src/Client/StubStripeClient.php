@@ -77,8 +77,14 @@ class StubStripeClient implements Stripe
     }
 
     #[\Override]
-    public function createRefund(string $paymentIntentId, PaymentMethodType $paymentMethodType, EmailAddress|null $donorEmailAddress, Money $amount, RefundScope $scope): Refund
-    {
+    public function createRefund(
+        string $paymentIntentId,
+        PaymentMethodType $paymentMethodType,
+        EmailAddress|null $donorEmailAddress,
+        Money $amount,
+        RefundScope $scope,
+        string $refundRequestId,
+    ): Refund {
         $this->pause();
         return new Refund('re_stub_' . self::randomString());
     }

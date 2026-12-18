@@ -32,6 +32,7 @@ use function bccomp;
 use function sprintf;
 
 #[ORM\UniqueConstraint(fields: ['mandateSequenceNumber', 'mandate'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_DONATION_REFUND_REQUEST_ID', fields: ['refundRequestId'])]
 #[ORM\Index(name: 'campaign_and_status', columns: ['campaign_id', 'donationStatus'])]
 #[ORM\Index(name: 'campaign_currency_status_amount', columns: ['campaign_id', 'currencyCode', 'donationStatus', 'amount'])]
 #[ORM\Index(name: 'date_and_status', columns: ['createdAt', 'donationStatus'])]
@@ -414,6 +415,21 @@ class Donation extends SalesforceWriteProxy
      */
     #[ORM\Column(nullable: true, type: 'datetime_immutable')]
     private ?\DateTimeImmutable $refundedAt = null;
+
+    /**
+     * Correlation ID for the current unresolved refund request; cleared when its outcome is confirmed.
+     * This is not a record of refunds that have happened.
+     */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?UuidInterface $refundRequestId = null;
+
+    /** The scope of the current unresolved refund request, not a record of completed refunds. */
+    #[ORM\Column(type: 'string', length: 10, enumType: RefundScope::class, nullable: true)]
+    private ?RefundScope $refundRequestScope = null;
+
+    /** When the current unresolved refund request was made; this is not the time a refund completed. */
+    #[ORM\Column(nullable: true, type: 'datetime_immutable')]
+    private ?DateTimeImmutable $refundRequestedAt = null;
 
     /**
      * We only have permission to collect a preAuthorized donation on or after the given date. Intended to be used
@@ -1542,6 +1558,47 @@ class Donation extends SalesforceWriteProxy
         }
         $this->donationStatus = DonationStatus::Refunded;
         $this->refundedAt = $refundDate;
+    }
+
+    public function requestRefund(RefundScope $scope, DateTimeImmutable $requestedAt): UuidInterface
+    {
+        if ($this->refundRequestId !== null) {
+            throw new \LogicException('A refund request is already in progress');
+        }
+
+        $this->refundRequestId = Uuid::uuid4();
+        $this->refundRequestScope = $scope;
+        $this->refundRequestedAt = $requestedAt;
+
+        return $this->refundRequestId;
+    }
+
+    public function getRefundRequestId(): ?UuidInterface
+    {
+        return $this->refundRequestId;
+    }
+
+    public function getRefundRequestScope(): ?RefundScope
+    {
+        return $this->refundRequestScope;
+    }
+
+    public function getRefundRequestedAt(): ?DateTimeImmutable
+    {
+        return $this->refundRequestedAt;
+    }
+
+    public function completeRefundRequest(UuidInterface $refundRequestId): bool
+    {
+        if ($this->refundRequestId?->toString() !== $refundRequestId->toString()) {
+            return false;
+        }
+
+        $this->refundRequestId = null;
+        $this->refundRequestScope = null;
+        $this->refundRequestedAt = null;
+
+        return true;
     }
 
     /**
