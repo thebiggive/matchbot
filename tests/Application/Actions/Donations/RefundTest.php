@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MatchBot\Tests\Application\Actions\Donations;
 
+use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\ServerRequest;
 use MatchBot\Application\Actions\Donations\Refund;
 use MatchBot\Domain\Donation;
@@ -16,6 +17,7 @@ use Prophecy\Prophecy\ObjectProphecy;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\NullLogger;
 use Ramsey\Uuid\Uuid;
+use Slim\Exception\HttpBadRequestException;
 use Slim\Psr7\Response;
 
 class RefundTest extends TestCase
@@ -36,13 +38,14 @@ class RefundTest extends TestCase
 
         $this->donationRepoProphecy = $this->prophesize(DonationRepository::class);
         $this->donationRepoProphecy->findOneByUUID($this->donation->getUuid())->willReturn($this->donation);
+        $this->donationRepoProphecy->findAndLockOneByUUID($this->donation->getUuid())->willReturn($this->donation);
     }
 
     public function testFullRefund(): void
     {
         $donationServiceProphecy = $this->prophesize(DonationService::class);
         $donationServiceProphecy
-            ->refund($this->donation, RefundScope::full)
+            ->refund($this->donation, RefundScope::full, Argument::type('string'))
             ->shouldBeCalledOnce();
 
         $response = $this->buildAndInvokeAction($donationServiceProphecy, 'full');
@@ -60,7 +63,7 @@ class RefundTest extends TestCase
     {
         $donationServiceProphecy = $this->prophesize(DonationService::class);
         $donationServiceProphecy
-            ->refund($this->donation, RefundScope::tip)
+            ->refund($this->donation, RefundScope::tip, Argument::type('string'))
             ->shouldBeCalledOnce();
 
         $response = $this->buildAndInvokeAction($donationServiceProphecy, 'tip');
@@ -77,9 +80,9 @@ class RefundTest extends TestCase
     public function testUnsupportedScope(): void
     {
         $donationServiceProphecy = $this->prophesize(DonationService::class);
-        $donationServiceProphecy->refund(Argument::any())->shouldNotBeCalled();
+        $donationServiceProphecy->refund(Argument::any(), Argument::any(), Argument::any())->shouldNotBeCalled();
 
-        $this->expectException(\AssertionError::class);
+        $this->expectException(HttpBadRequestException::class);
         $this->expectExceptionMessage('Refund scope must be tip or full');
 
         $this->buildAndInvokeAction($donationServiceProphecy, 'aboutHalf');
@@ -90,9 +93,23 @@ class RefundTest extends TestCase
      */
     private function buildAndInvokeAction(ObjectProphecy $donationServiceProphecy, string $scope): ResponseInterface
     {
+        $entityManagerProphecy = $this->prophesize(EntityManagerInterface::class);
+        $entityManagerProphecy
+            ->wrapInTransaction(Argument::type(\Closure::class))
+            ->will(/**
+             * @param list<array<int, mixed>> $args
+             * @return array<int, mixed>
+             * @psalm-suppress MixedReturnStatement
+             */
+                static function (array $args): array {
+                    return $args[0]();
+                }
+            );
+
         $sut = new Refund(
             $this->donationRepoProphecy->reveal(),
             $donationServiceProphecy->reveal(),
+            $entityManagerProphecy->reveal(),
             new NullLogger(),
         );
 
