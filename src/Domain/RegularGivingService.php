@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Exception\ClientException;
 use MatchBot\Application\Assertion;
 use MatchBot\Application\Matching\ReservationMode;
+use MatchBot\Application\Settings;
 use MatchBot\Client\Stripe;
 use MatchBot\Domain\DomainException\AccountDetailsMismatch;
 use MatchBot\Domain\DomainException\BadCommandException;
@@ -313,7 +314,7 @@ readonly class RegularGivingService
     {
         $mandatesWithCharities = $this->regularGivingMandateRepository->allMandatesForDisplayToDonor($donor);
 
-        $currentUKTime = $this->clock->now()->setTimezone(new \DateTimeZone("Europe/London"));
+        $currentUKTime = $this->clock->now()->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE));
 
         return array_map(/**
          * @param array{0: RegularGivingMandate, 1: Charity} $tuple

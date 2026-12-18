@@ -70,6 +70,7 @@ abstract class Command extends SymfonyCommand
             DeleteOldTestData::class,
             ExpireMatchFunds::class,
             ExpirePendingMandates::class,
+            GenerateRyftDonationReport::class,
             HandleOutOfSyncFunds::class,
             MergeOpenApiDocs::class,
             PullIndividualCampaignFromSF::class,

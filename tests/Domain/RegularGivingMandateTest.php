@@ -3,6 +3,7 @@
 namespace MatchBot\Tests\Domain;
 
 use MatchBot\Application\Matching\ReservationMode;
+use MatchBot\Application\Settings;
 use MatchBot\Domain\Campaign;
 use MatchBot\Domain\Country;
 use MatchBot\Domain\Currency;
@@ -44,7 +45,7 @@ class RegularGivingMandateTest extends TestCase
 
         $currentLondonTimeStamp = (new \DateTimeImmutable(
             $currentDateTime,
-        ))->setTimezone(new \DateTimeZone('Europe/London'));
+        ))->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE));
 
         $this->assertEquals(
             new \DateTimeImmutable($expected),
@@ -68,7 +69,7 @@ class RegularGivingMandateTest extends TestCase
 
         $mandate->activate((new \DateTimeImmutable(
             '2024-08-23T17:30:00Z',
-        ))->setTimezone(new \DateTimeZone('Europe/London')));
+        ))->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE)));
 
         $donor = $this->someDonor();
 
@@ -140,7 +141,7 @@ class RegularGivingMandateTest extends TestCase
 
         $mandate->activate((new \DateTimeImmutable(
             $activationTime,
-        ))->setTimezone(new \DateTimeZone('Europe/London')));
+        ))->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE)));
 
         $donor = $this->someDonor();
 
@@ -157,7 +158,7 @@ class RegularGivingMandateTest extends TestCase
         $this->assertEquals(
             (new \DateTimeImmutable(
                 $expected,
-            ))->setTimezone(new \DateTimeZone('Europe/London')),
+            ))->setTimezone(new \DateTimeZone(Settings::UK_TIMEZONE)),
             $donation->getPreAuthorizationDate()
         );
     }
@@ -177,7 +178,7 @@ class RegularGivingMandateTest extends TestCase
 
         $uuid = $mandate->getUuid();
 
-        $now = new \DateTimeImmutable('2024-08-12', new \DateTimeZone('Europe/London'));
+        $now = new \DateTimeImmutable('2024-08-12', new \DateTimeZone(Settings::UK_TIMEZONE));
 
         $donorUUID = self::PERSONID;
         $this->assertJsonStringEqualsJsonString(
