@@ -387,6 +387,7 @@ class StripePaymentsUpdate extends Stripe
             $amountRefunded > $donation->getAmountFractionalIncTip()
         );
 
+        $refundRequestId = $donation->getRefundRequestId();
         if ($isTipRefund) {
             $this->logger->info(sprintf(
                 'Setting donation %s tip amount to £0 based on charge ID %s',
@@ -396,6 +397,12 @@ class StripePaymentsUpdate extends Stripe
             $refundDate = DateTimeImmutable::createFromFormat('U', (string)$event->created);
             assert($refundDate instanceof DateTimeImmutable);
             $donation->setTipRefunded($refundDate, Money::fromPence($amountRefunded, Currency::fromIsoCode($charge->currency)));
+            if (
+                $refundRequestId !== null &&
+                $this->chargeContainsRefundRequest($charge, $refundRequestId->toString())
+            ) {
+                $donation->completeRefundRequest($refundRequestId);
+            }
         } elseif ($isFullRefund) {
             $this->logger->info(sprintf(
                 'Marking donation %s refunded based on charge ID %s',
