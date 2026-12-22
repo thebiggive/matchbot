@@ -9,7 +9,6 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Actions\ActionPayload;
-use MatchBot\Application\Environment;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
 use MatchBot\Client\Stripe as StripeClient;
@@ -28,7 +27,6 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
-use Psr\Log\NullLogger;
 use Ramsey\Uuid\Uuid;
 use Stripe\Charge;
 use Stripe\Dispute;
@@ -503,24 +501,15 @@ class StripePaymentsUpdate extends Stripe
 
     private function chargeContainsRefundRequest(Charge $charge, string $refundRequestId): bool
     {
-        $log = Environment::current()->isProduction() ? new NullLogger() : $this->logger;
-
-        $log->info('Checking if charge Contains Refund Request: charge data: ' . $charge->toJSON() . ", \$refundRequestId: " . $refundRequestId);
         if ($this->refundsContainRequest($charge->refunds->data ?? [], $refundRequestId)) {
             return true;
         }
 
-        $log->info(sprintf(
-            'No matching refund request found in charge webhook %s; retrieving refunds from Stripe',
-            $charge->id,
-        ));
         $refunds = $this->stripeClient->retrieveRefundsForCharge($charge->id);
         if ($this->refundsContainRequest($refunds, $refundRequestId)) {
-            $log->info('Found matching refund request in refunds retrieved from Stripe');
             return true;
         }
 
-        $log->info('returning false');
         return false;
     }
 
