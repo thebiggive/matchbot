@@ -131,6 +131,12 @@ class StubStripeClient implements Stripe
     }
 
     #[\Override]
+    public function retrieveRefundsForCharge(string $chargeId): iterable
+    {
+        throw new \Exception("Retrieve Refunds not implemented in stub- not currently used in load tests");
+    }
+
+    #[\Override]
     public function retrieveBalanceTransaction(string $id): BalanceTransaction
     {
         throw new \Exception("Retrieve Balance Transaction not implemented in stub- not currently used in load tests");

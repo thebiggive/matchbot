@@ -35,7 +35,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Ramsey\Uuid\Uuid;
 use Stripe\BalanceTransaction;
-use Stripe\Charge;
+use Stripe\Refund;
 use Stripe\Service\BalanceTransactionService;
 use Stripe\StripeClient;
 use Symfony\Component\Clock\MockClock;
@@ -606,17 +606,12 @@ class StripePaymentsUpdateTest extends StripeTest
         $this->donationRepository->store($donation);
 
         $stripeProphecy = $this->prophesize(MatchBotStripe::class);
-        $stripeProphecy->retrieveCharge('ch_externalId_123')
+        $stripeProphecy->retrieveRefundsForCharge('ch_externalId_123')
             ->shouldBeCalledOnce()
-            ->willReturn(Charge::constructFrom([
-                'id' => 'ch_externalId_123',
-                'refunds' => [
-                    'data' => [[
-                        'id' => 're_tip_refund',
-                        'metadata' => ['matchbotRefundRequestId' => $refundRequestId->toString()],
-                    ]],
-                ],
-            ]));
+            ->willReturn([Refund::constructFrom([
+                'id' => 're_tip_refund',
+                'metadata' => ['matchbotRefundRequestId' => $refundRequestId->toString()],
+            ])]);
         $container->set(MatchBotStripe::class, $stripeProphecy->reveal());
 
         $entityManagerProphecy = $this->prophesizeEM();

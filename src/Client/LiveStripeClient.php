@@ -92,6 +92,20 @@ class LiveStripeClient implements Stripe
         return $this->stripeClient->charges->retrieve($chargeId);
     }
 
+    /**
+     * @return \Generator<int, Refund>
+     * @mago-expect analysis:mixed-assignment
+     */
+    #[\Override]
+    public function retrieveRefundsForCharge(string $chargeId): \Generator
+    {
+        $refunds = $this->stripeClient->refunds->all(['charge' => $chargeId, 'limit' => 100]);
+        foreach ($refunds->autoPagingIterator() as $refund) {
+            \assert($refund instanceof Refund);
+            yield $refund;
+        }
+    }
+
     #[\Override]
     public function createPaymentIntent(array $createPayload): PaymentIntent
     {

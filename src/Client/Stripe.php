@@ -84,6 +84,11 @@ interface Stripe
 
     public function retrieveCharge(string $chargeId): Charge;
 
+    /**
+     * @return iterable<Refund>
+     */
+    public function retrieveRefundsForCharge(string $chargeId): iterable;
+
     public function retrieveBalanceTransaction(string $id): BalanceTransaction;
 
     public function createSetupIntent(StripeCustomerId $stripeCustomerId): SetupIntent;
