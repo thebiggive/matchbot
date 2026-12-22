@@ -12,6 +12,7 @@ use MatchBot\Application\Actions\ActionPayload;
 use MatchBot\Application\Environment;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
+use MatchBot\Client\Stripe as StripeClient;
 use MatchBot\Domain\Currency;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationFundsNotifier;
@@ -55,6 +56,7 @@ class StripePaymentsUpdate extends Stripe
         private DonorAccountRepository $donorAccountRepository,
         protected EntityManagerInterface $entityManager,
         private DonationFundsNotifier $donationFundsNotifier,
+        private StripeClient $stripeClient,
         ContainerInterface $container,
         LoggerInterface $logger,
         private MessageBusInterface $bus,
@@ -511,16 +513,33 @@ class StripePaymentsUpdate extends Stripe
         $log = Environment::current()->isProduction() ? new NullLogger() : $this->logger;
 
         $log->info('Checking if charge Contains Refund Request: charge data: ' . $charge->toJSON() . ", \$refundRequestId: " . $refundRequestId);
-        foreach ($charge->refunds->data ?? [] as $refund) {
-            $metadata = $refund->metadata ?? null;
-            if ($metadata !== null && ($metadata['matchbotRefundRequestId'] ?? null) === $refundRequestId) {
-                $log->info('returning true for ' . $refund->toJSON());
-                return true;
-            }
-            $log->info('continuing to any next one after ' . $refund->toJSON());
+        if ($this->refundsContainRequest($charge, $refundRequestId)) {
+            return true;
+        }
+
+        $log->info(sprintf(
+            'No matching refund request found in charge webhook %s; retrieving charge from Stripe',
+            $charge->id,
+        ));
+        $retrievedCharge = $this->stripeClient->retrieveCharge($charge->id);
+        if ($this->refundsContainRequest($retrievedCharge, $refundRequestId)) {
+            $log->info('Found matching refund request in retrieved charge ' . $retrievedCharge->toJSON());
+            return true;
         }
 
         $log->info('returning false');
+        return false;
+    }
+
+    private function refundsContainRequest(Charge $charge, string $refundRequestId): bool
+    {
+        foreach ($charge->refunds->data ?? [] as $refund) {
+            $metadata = $refund->metadata ?? null;
+            if ($metadata !== null && ($metadata['matchbotRefundRequestId'] ?? null) === $refundRequestId) {
+                return true;
+            }
+        }
+
         return false;
     }
 

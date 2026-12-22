@@ -11,6 +11,7 @@ use MatchBot\Application\Email\EmailMessage;
 use MatchBot\Application\Messenger\EmailRequest;
 use MatchBot\Application\Notifier\StripeChatterInterface;
 use MatchBot\Application\Settings;
+use MatchBot\Client\Stripe as MatchBotStripe;
 use MatchBot\Domain\CampaignFundingRepository;
 use MatchBot\Domain\CampaignRepository;
 use MatchBot\Domain\Currency;
@@ -34,6 +35,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Ramsey\Uuid\Uuid;
 use Stripe\BalanceTransaction;
+use Stripe\Charge;
 use Stripe\Service\BalanceTransactionService;
 use Stripe\StripeClient;
 use Symfony\Component\Clock\MockClock;
@@ -587,6 +589,46 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $this->assertSame('ch_externalId_123', $donation->getChargeId());
         $this->assertSame(DonationStatus::Collected, $donation->getDonationStatus());
+        $this->assertSame('0.00', $donation->getTipAmount());
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testTipRefundCompletesPendingRequestWhenWebhookOmitsRefunds(): void
+    {
+        $container = $this->getContainer();
+        $webhookData = $this->getWebhookData('ch_tip_refunded');
+        /** @psalm-suppress MixedArrayAccess */
+        unset($webhookData['data']['object']['refunds']);
+
+        $donation = $this->getTestDonation();
+        $this->setChargeIdOnDonation($donation, 'ch_externalId_123');
+        $refundRequestId = $donation->requestRefund(RefundScope::tip, new \DateTimeImmutable());
+        $this->donationRepository->store($donation);
+
+        $stripeProphecy = $this->prophesize(MatchBotStripe::class);
+        $stripeProphecy->retrieveCharge('ch_externalId_123')
+            ->shouldBeCalledOnce()
+            ->willReturn(Charge::constructFrom([
+                'id' => 'ch_externalId_123',
+                'refunds' => [
+                    'data' => [[
+                        'id' => 're_tip_refund',
+                        'metadata' => ['matchbotRefundRequestId' => $refundRequestId->toString()],
+                    ]],
+                ],
+            ]));
+        $container->set(MatchBotStripe::class, $stripeProphecy->reveal());
+
+        $entityManagerProphecy = $this->prophesizeEM();
+        $entityManagerProphecy->beginTransaction()->shouldBeCalledOnce();
+        $entityManagerProphecy->persist(Argument::type(Donation::class))->shouldBeCalledOnce();
+        $entityManagerProphecy->flush()->shouldBeCalledTimes(2);
+        $entityManagerProphecy->commit()->shouldBeCalledOnce();
+        $container->set(EntityManagerInterface::class, $entityManagerProphecy->reveal());
+
+        $response = $this->sendWebhook($webhookData);
+
+        $this->assertNull($donation->getRefundRequestId());
         $this->assertSame('0.00', $donation->getTipAmount());
         $this->assertSame(200, $response->getStatusCode());
     }
