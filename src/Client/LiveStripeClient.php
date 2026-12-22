@@ -101,7 +101,6 @@ class LiveStripeClient implements Stripe
     {
         $refunds = $this->stripeClient->refunds->all(['charge' => $chargeId, 'limit' => 100]);
         foreach ($refunds->autoPagingIterator() as $refund) {
-            \assert($refund instanceof Refund);
             yield $refund;
         }
     }
