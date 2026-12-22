@@ -109,6 +109,7 @@ class DonationPersistenceTest extends IntegrationTest
             'refundRequestId' => null,
             'refundRequestScope' => null,
             'refundRequestedAt' => null,
+            'refundLog' => '[]',
             'updatedAt' => '1970-01-01',
             'createdAt' => '1970-01-01'
         ];

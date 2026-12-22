@@ -417,7 +417,7 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $donation = $this->getTestDonation(uuid: Uuid::fromString(self::DONATION_UUID));
         $this->setChargeIdOnDonation($donation, 'ch_externalId_123');
-        $refundRequestId = $donation->requestRefund(RefundScope::full, new \DateTimeImmutable());
+        $refundRequestId = $donation->requestRefund(RefundScope::full, new \DateTimeImmutable(), 'someUser', false);
         $webhookData = $this->getWebhookData('ch_refunded');
         \assert(is_array($webhookData['data']));
         \assert(is_array($webhookData['data']['object']));
@@ -466,7 +466,7 @@ class StripePaymentsUpdateTest extends StripeTest
     public function testFailedRefundClearsMatchingPendingRequest(): void
     {
         $donation = $this->getTestDonation(uuid: Uuid::fromString(self::DONATION_UUID));
-        $refundRequestId = $donation->requestRefund(RefundScope::full, new \DateTimeImmutable());
+        $refundRequestId = $donation->requestRefund(RefundScope::full, new \DateTimeImmutable(), 'someUser', false);
         $this->donationRepository->store($donation);
 
         $container = $this->getContainer();
@@ -602,7 +602,7 @@ class StripePaymentsUpdateTest extends StripeTest
 
         $donation = $this->getTestDonation();
         $this->setChargeIdOnDonation($donation, 'ch_externalId_123');
-        $refundRequestId = $donation->requestRefund(RefundScope::tip, new \DateTimeImmutable());
+        $refundRequestId = $donation->requestRefund(RefundScope::tip, new \DateTimeImmutable(), 'someUser', false);
         $this->donationRepository->store($donation);
 
         $stripeProphecy = $this->prophesize(MatchBotStripe::class);
