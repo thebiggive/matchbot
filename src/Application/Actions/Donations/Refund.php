@@ -71,8 +71,18 @@ class Refund extends Action
 
         $refundScope = $requestedScope;
 
+        $sfUsername = $requestBody['username'] ?? 'unspecified user'; // @todo BG2-3481 - make username required after SF prod deploy.
+        if (!\is_string($sfUsername)) {
+            throw new HttpBadRequestException($request, 'Username must be supplied');
+        }
+
+        $isPledgerDonation = $requestBody['isPledgerDonation'] ?? false;
+        if (!\is_bool($isPledgerDonation)) { // @todo BG2-3481 - make isPledgerDonation required after SF prod deploy.
+            throw new HttpBadRequestException($request, 'isPledgerDonation must be supplied');
+        }
+
         /** @var array{Donation, RefundScope::full|RefundScope::tip, UuidInterface, non-falsy-string} $refundRequest */
-        $refundRequest = $this->em->wrapInTransaction(function () use ($refundScope, $request, $donationUUID) {
+        $refundRequest = $this->em->wrapInTransaction(function () use ($isPledgerDonation, $sfUsername, $refundScope, $request, $donationUUID) {
             $donation = $this->donationRepository->findAndLockOneByUUID($donationUUID);
             if (!$donation) {
                 throw new DomainRecordNotFoundException('Donation not found');
@@ -98,7 +108,7 @@ class Refund extends Action
                 throw new HttpBadRequestException($request, 'Donation has no tip');
             }
 
-            $refundRequestId = $donation->requestRefund($scope, new \DateTimeImmutable());
+            $refundRequestId = $donation->requestRefund($scope, new \DateTimeImmutable(), $sfUsername, $isPledgerDonation);
 
             return [$donation, $scope, $refundRequestId, sprintf("Refund (%s) processed for %s", $refundScope, $donation->__toString())];
         });

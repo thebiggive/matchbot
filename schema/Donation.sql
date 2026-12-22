@@ -66,6 +66,7 @@ CREATE TABLE `Donation` (
   `refundRequestId` char(36) DEFAULT NULL,
   `refundRequestScope` varchar(10) DEFAULT NULL,
   `refundRequestedAt` datetime DEFAULT NULL,
+  `refundLog` json NOT NULL DEFAULT (_utf8mb4'[]'),
   PRIMARY KEY (`id`),
   UNIQUE KEY `UNIQ_C893E3F6D17F50A6` (`uuid`),
   UNIQUE KEY `UNIQ_C893E3F6C2F43114` (`transactionId`),

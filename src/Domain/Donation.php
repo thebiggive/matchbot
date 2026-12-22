@@ -480,6 +480,15 @@ class Donation extends SalesforceWriteProxy
     private(set) ?string $ryftPaymentSessionId = null;
 
     /**
+     * Details of any refunds to the donor as requested by us from Salesforce. Note the actual refund will normally be
+     * issued up to a few seconds after the request.
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', nullable: false, options: ['default' => '[]'])]
+    private(set) array $refundLog = [];
+
+    /**
      * @param string|null $billingPostcode
      * @psalm-param numeric-string $amount
      * @psalm-param ?numeric-string $tipAmount
@@ -1560,11 +1569,13 @@ class Donation extends SalesforceWriteProxy
         $this->refundedAt = $refundDate;
     }
 
-    public function requestRefund(RefundScope $scope, DateTimeImmutable $requestedAt): UuidInterface
+    public function requestRefund(RefundScope $scope, DateTimeImmutable $requestedAt, string $sfUsername, bool $isPledger): UuidInterface
     {
         if ($this->refundRequestId !== null) {
             throw new \LogicException('A refund request is already in progress');
         }
+
+        $this->logRefund(refundDate: $requestedAt, sfUsername: $sfUsername, isPledger: $isPledger, refundScope: $scope);
 
         $this->refundRequestId = Uuid::uuid4();
         $this->refundRequestScope = $scope;
@@ -2338,5 +2349,24 @@ class Donation extends SalesforceWriteProxy
     private function maxReservationTime(): \DateTimeImmutable
     {
         return $this->getCreatedDateImmutable()->add(Donation::expiryInterval());
+    }
+
+    private function logRefund(\DateTimeImmutable $refundDate, string $sfUsername, bool $isPledger, RefundScope $refundScope): void
+    {
+        $isTip = match ($refundScope) {
+            RefundScope::full => false,
+            RefundScope::tip => true,
+        };
+
+        if ($isTip) {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Tip Refund, initiated by {$sfUsername}";
+        } elseif ($isPledger) {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Pledger Refund, initiated by {$sfUsername}";
+        } else {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Standard full Refund, initiated by {$sfUsername}";
+        }
     }
 }
