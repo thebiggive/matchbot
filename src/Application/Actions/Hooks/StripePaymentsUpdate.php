@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Actions\ActionPayload;
+use MatchBot\Application\Environment;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
 use MatchBot\Domain\Currency;
@@ -26,6 +27,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Ramsey\Uuid\Uuid;
 use Stripe\Charge;
 use Stripe\Dispute;
@@ -506,13 +508,19 @@ class StripePaymentsUpdate extends Stripe
 
     private function chargeContainsRefundRequest(Charge $charge, string $refundRequestId): bool
     {
+        $log = Environment::current()->isProduction() ? new NullLogger() : $this->logger;
+
+        $log->info('Checking if charge Contains Refund Request: charge data: ' . $charge->toJSON() . ", \$refundRequestId: " . $refundRequestId);
         foreach ($charge->refunds->data ?? [] as $refund) {
             $metadata = $refund->metadata ?? null;
             if ($metadata !== null && ($metadata['matchbotRefundRequestId'] ?? null) === $refundRequestId) {
+                $log->info('returning true for ' . $refund->toJSON());
                 return true;
             }
+            $log->info('continuing to any next one after ' . $refund->toJSON());
         }
 
+        $log->info('returning false');
         return false;
     }
 
