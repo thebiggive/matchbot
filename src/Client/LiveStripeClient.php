@@ -92,6 +92,21 @@ class LiveStripeClient implements Stripe
         return $this->stripeClient->charges->retrieve($chargeId);
     }
 
+    /**
+     * @return \Generator<int, Refund>
+     * @mago-expect analysis:mixed-assignment
+     */
+    #[\Override]
+    public function retrieveRefundsForCharge(string $chargeId): \Generator
+    {
+        $refunds = $this->stripeClient->refunds->all(['charge' => $chargeId, 'limit' => 100]);
+        foreach ($refunds->autoPagingIterator() as $refund) {
+            /** @psalm-suppress RedundantConditionGivenDocblockType */
+            \assert($refund instanceof Refund);
+            yield $refund;
+        }
+    }
+
     #[\Override]
     public function createPaymentIntent(array $createPayload): PaymentIntent
     {
@@ -108,11 +123,13 @@ class LiveStripeClient implements Stripe
         EmailAddress|null $donorEmailAddress,
         Money $amount,
         RefundScope $scope,
+        string $refundRequestId,
     ): Refund {
         $refundData = [
             'amount' => $amount->amountInPence(),
             'metadata' => [
                 'refundScope' => $scope->value, // 'tip' or 'full'.
+                'matchbotRefundRequestId' => $refundRequestId,
             ],
             'payment_intent' => $paymentIntentId,
             'refund_application_fee' => true,
@@ -125,7 +142,9 @@ class LiveStripeClient implements Stripe
             $refundData['instructions_email'] = $donorEmailAddress->email;
         }
 
-        $refund = $this->stripeClient->refunds->create($refundData);
+        $refund = $this->stripeClient->refunds->create($refundData, [
+            'idempotency_key' => 'matchbot-refund-' . $refundRequestId,
+        ]);
 
         if ($refund->amount !== $amount->amountInPence()) {
             throw new \LogicException(sprintf(

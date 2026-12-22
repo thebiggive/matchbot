@@ -2,6 +2,7 @@
 
 namespace MatchBot\Application;
 
+use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\MySQLSchemaManager;
 
 /**
@@ -24,6 +25,27 @@ class CustomMySQLSchemaManager extends MySQLSchemaManager
         ['Charity', 'normalisedName'],
         ['Charity', 'searchable_text'],
     ];
+
+    #[\Override]
+    protected function _getPortableTableColumnDefinition(array $tableColumn): Column // phpcs:ignore
+    {
+        $tableColumn = array_change_key_case($tableColumn, CASE_LOWER);
+
+        if (
+            ($tableColumn['field'] ?? null) === 'refundLog' &&
+            ($tableColumn['type'] ?? null) === 'json' &&
+            is_string($tableColumn['default'] ?? null)
+        ) {
+            /** @psalm-suppress MixedArgument */
+            $default = str_replace(["\\'", '(', ')'], ["'", '', ''], $tableColumn['default']);
+
+            if (in_array($default, ["_utf8mb4'[]'", "'[]'"], true)) {
+                $tableColumn['default'] = '[]';
+            }
+        }
+
+        return parent::_getPortableTableColumnDefinition($tableColumn);
+    }
 
     /**
      * @psalm-suppress InternalMethod

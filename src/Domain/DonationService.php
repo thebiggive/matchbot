@@ -17,6 +17,7 @@ use MatchBot\Application\Matching\ReservationMode;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
 use MatchBot\Application\Settings;
+use MatchBot\Client\BadRequestException;
 use MatchBot\Client\NotFoundException;
 use MatchBot\Client\RyftClient;
 use MatchBot\Client\Stripe;
@@ -418,7 +419,7 @@ class DonationService
      * @throws \LogicException if refund amount reported back is out of sync.
      * @throws \Exception if refund fails.
      */
-    public function refund(Donation $donation, RefundScope $scope): void
+    public function refund(Donation $donation, RefundScope $scope, string $refundRequestId): void
     {
         switch ($scope) {
             case RefundScope::tip:
@@ -446,6 +447,7 @@ class DonationService
                 amount: $amountToRefund,
                 // Scope passed to add metadata hint to help with any investigations. Does not change $amount.
                 scope: $scope,
+                refundRequestId: $refundRequestId,
             );
 
             // For Stripe we rely on payment intent hooks in StripePaymentsUpdate to set the new donation status, once
@@ -459,16 +461,27 @@ class DonationService
             Assertion::notNull($ryftAccountId, 'Ryft account ID must be set for Ryft PSP');
             Assertion::notNull($donation->ryftPaymentSessionId, 'Ryft session ID must be set');
 
-            $this->ryftClient->refundPayment(
-                $ryftAccountId,
-                $donation->ryftPaymentSessionId,
-                $amountToRefund,
-                // Scope passed to add free-text `reason` to help with any investigations. Does not change $amount.
-                $scope,
-            );
+            try {
+                $this->ryftClient->refundPayment(
+                    $ryftAccountId,
+                    $donation->ryftPaymentSessionId,
+                    $amountToRefund,
+                    // Scope passed to add free-text `reason` to help with any investigations. Does not change $amount.
+                    $scope,
+                );
+            } catch (BadRequestException $exception) {
+                // Ryft uses this exception only for locally rejected refund scopes, before sending a request.
+                if ($donation->getRefundRequestId()?->toString() === $refundRequestId) {
+                    $donation->completeRefundRequest(\Ramsey\Uuid\Uuid::fromString($refundRequestId));
+                    $this->entityManager->flush();
+                }
+
+                throw $exception;
+            }
 
             // No Ryft webhooks yet. Any `RyftClient::refundPayment()` that didn't throw either succeeded or probably will async.
             $donation->recordRefundAt($this->clock->now());
+            $donation->completeRefundRequest(\Ramsey\Uuid\Uuid::fromString($refundRequestId));
             $this->entityManager->flush();
             $this->bus->dispatch(DonationUpserted::fromDonationEnveloped($donation));
 

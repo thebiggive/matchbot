@@ -64,7 +64,14 @@ interface Stripe
      */
     public function createPaymentIntent(array $createPayload): PaymentIntent;
 
-    public function createRefund(string $paymentIntentId, PaymentMethodType $paymentMethodType, EmailAddress|null $donorEmailAddress, Money $amount, RefundScope $scope): Refund;
+    public function createRefund(
+        string $paymentIntentId,
+        PaymentMethodType $paymentMethodType,
+        EmailAddress|null $donorEmailAddress,
+        Money $amount,
+        RefundScope $scope,
+        string $refundRequestId,
+    ): Refund;
 
     public function createCustomerSession(StripeCustomerId $stripeCustomerId): CustomerSession;
 
@@ -76,6 +83,11 @@ interface Stripe
     public function retrieveConfirmationToken(StripeConfirmationTokenId $confirmationTokenId): ConfirmationToken;
 
     public function retrieveCharge(string $chargeId): Charge;
+
+    /**
+     * @return iterable<Refund>
+     */
+    public function retrieveRefundsForCharge(string $chargeId): iterable;
 
     public function retrieveBalanceTransaction(string $id): BalanceTransaction;
 

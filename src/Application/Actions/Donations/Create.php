@@ -34,6 +34,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
+use Symfony\Component\Serializer\Exception\MissingConstructorArgumentsException;
 use Symfony\Component\Serializer\Exception\UnexpectedValueException;
 use Symfony\Component\Serializer\SerializerInterface;
 
@@ -79,7 +80,7 @@ class Create extends Action
 
         try {
             $donationData = $this->serializer->deserialize($body, DonationCreate::class, 'json');
-        } catch (\TypeError | UnexpectedValueException | AssertionFailedException $exception) {
+        } catch (\TypeError | UnexpectedValueException | AssertionFailedException | MissingConstructorArgumentsException $exception) {
             // UnexpectedValueException is the Serializer one,
             // not the global one
 

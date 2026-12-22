@@ -76,6 +76,15 @@ class InMemoryDonationRepository implements DonationRepository
             return null;
         }
 
+        if (array_keys($criteria) === ['refundRequestId']) {
+            foreach ($this->donations as $donation) {
+                if ($donation->getRefundRequestId()?->toString() === $criteria['refundRequestId']) {
+                    return $donation;
+                }
+            }
+            return null;
+        }
+
         throw new \Exception(
             "Method not implemented in test double with criteria: " .
             json_encode($criteria, \JSON_THROW_ON_ERROR)

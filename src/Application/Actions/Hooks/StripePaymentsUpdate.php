@@ -11,6 +11,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use MatchBot\Application\Actions\ActionPayload;
 use MatchBot\Application\Messenger\DonationUpserted;
 use MatchBot\Application\Notifier\StripeChatterInterface;
+use MatchBot\Client\Stripe as StripeClient;
 use MatchBot\Domain\Currency;
 use MatchBot\Domain\Donation;
 use MatchBot\Domain\DonationFundsNotifier;
@@ -26,10 +27,12 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
+use Ramsey\Uuid\Uuid;
 use Stripe\Charge;
 use Stripe\Dispute;
 use Stripe\Event;
 use Stripe\PaymentIntent;
+use Stripe\Refund as StripeRefund;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Notifier\ChatterInterface;
 use Symfony\Component\Notifier\Message\ChatMessage;
@@ -51,6 +54,7 @@ class StripePaymentsUpdate extends Stripe
         private DonorAccountRepository $donorAccountRepository,
         protected EntityManagerInterface $entityManager,
         private DonationFundsNotifier $donationFundsNotifier,
+        private StripeClient $stripeClient,
         ContainerInterface $container,
         LoggerInterface $logger,
         private MessageBusInterface $bus,
@@ -93,10 +97,13 @@ class StripePaymentsUpdate extends Stripe
                  $this->handleChargeDisputeClosed($event, $response),
             Event::CHARGE_REFUNDED =>
                  $this->handleChargeRefunded($event, $response),
-                // we have to listen for both CHARGE_SUCCEEDED and CHARGE_UPDATED - succeded comes much quicker and
-               // we need to thank the donor for their donation quickly so they know it worked. Updated comes later and
-            // gives us further information that we'll need for charity payouts, e.g. transfer ID.
+            Event::REFUND_FAILED,
+            Event::REFUND_UPDATED =>
+                $this->handleRefundStatusUpdate($event, $response),
             Event::CHARGE_SUCCEEDED =>
+                // We have to listen for both CHARGE_SUCCEEDED and CHARGE_UPDATED - succeeded comes much quicker and
+                // we need to thank the donor for their donation quickly so they know it worked. Updated comes later and
+                // gives us further information that we'll need for charity payouts, e.g. transfer ID.
                  $this->handleChargeSucceeded($event, $response),
             Event::CHARGE_UPDATED =>
                  $this->handleChargeUpdated($event, $response),
@@ -427,9 +434,98 @@ class StripePaymentsUpdate extends Stripe
             return $this->respond($response, new ActionPayload(204));
         }
 
+        $refundRequestId = $donation->getRefundRequestId();
+        if (
+            $refundRequestId !== null &&
+            $this->chargeContainsRefundRequest($charge, $refundRequestId->toString())
+        ) {
+            $donation->completeRefundRequest($refundRequestId);
+        }
+
         $this->doPostMarkRefundedUpdates($donation, $isFullRefund || $isOverRefund);
 
         return $this->respondWithData($response, $charge);
+    }
+
+    private function handleRefundStatusUpdate(Event $event, Response $response): Response
+    {
+        /**
+         * @mago-expect analysis:mixed-property-access
+         */
+        $refund = $event->data->object;
+        \assert($refund instanceof StripeRefund);
+
+        if ($refund->status !== 'failed') {
+            return $this->respond($response, new ActionPayload(204));
+        }
+
+        $metadata = $refund->metadata;
+        $refundRequestId = $metadata['matchbotRefundRequestId'] ?? null;
+        if (!is_string($refundRequestId) || !Uuid::isValid($refundRequestId)) {
+            $this->logger->warning(sprintf(
+                'Ignoring failed Stripe refund %s without a valid MatchBot refund request ID',
+                $refund->id,
+            ));
+            return $this->respond($response, new ActionPayload(204));
+        }
+
+        $this->entityManager->beginTransaction();
+        try {
+            $donation = $this->donationRepository->findAndLockOneBy(['refundRequestId' => $refundRequestId]);
+        } catch (LockWaitTimeoutException) {
+            $this->logger->warning(sprintf(
+                'refund.failed: Failed to acquire lock for refund request %s',
+                $refundRequestId,
+            ));
+            $this->entityManager->rollback();
+            return $this->respond($response, new ActionPayload(409));
+        }
+
+        if ($donation === null || !$donation->completeRefundRequest(Uuid::fromString($refundRequestId))) {
+            $this->entityManager->rollback();
+            return $this->respond($response, new ActionPayload(204));
+        }
+
+        $this->entityManager->persist($donation);
+        $this->entityManager->flush();
+        $this->entityManager->commit();
+
+        $this->logger->notice(sprintf(
+            'Cleared failed refund request %s for donation %s based on Stripe webhook',
+            $refundRequestId,
+            $donation->getUuid(),
+        ));
+
+        return $this->respond($response, new ActionPayload(204));
+    }
+
+    private function chargeContainsRefundRequest(Charge $charge, string $refundRequestId): bool
+    {
+        if ($this->refundsContainRequest($charge->refunds->data ?? [], $refundRequestId)) {
+            return true;
+        }
+
+        $refunds = $this->stripeClient->retrieveRefundsForCharge($charge->id);
+        if ($this->refundsContainRequest($refunds, $refundRequestId)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param iterable<StripeRefund> $refunds
+     */
+    private function refundsContainRequest(iterable $refunds, string $refundRequestId): bool
+    {
+        foreach ($refunds as $refund) {
+            $metadata = $refund->metadata ?? null;
+            if ($metadata !== null && ($metadata['matchbotRefundRequestId'] ?? null) === $refundRequestId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function handlePaymentIntentCancelled(Event $event, Response $response): Response

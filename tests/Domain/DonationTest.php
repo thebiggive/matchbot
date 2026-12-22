@@ -24,6 +24,7 @@ use MatchBot\Domain\FundType;
 use MatchBot\Domain\Money;
 use MatchBot\Domain\PaymentMethodType;
 use MatchBot\Domain\PersonId;
+use MatchBot\Domain\RefundScope;
 use MatchBot\Tests\Application\DonationTestDataTrait;
 use MatchBot\Tests\TestCase;
 use Ramsey\Uuid\Uuid;
@@ -1210,6 +1211,36 @@ class DonationTest extends TestCase
 
         $this->assertSame($now, $donation->getRefundedAt());
         $this->assertEquals($refundAmount, $donation->getTipRefundAmount());
+    }
+
+    /**
+     * @dataProvider refundLogProvider
+     */
+    public function testRequestRefundAddsAppropriateEntryToRefundLog(
+        RefundScope $scope,
+        bool $isPledger,
+        string $expectedLogEntry,
+    ): void {
+        $refundDate = new \DateTimeImmutable('2025-01-02T03:04:05+00:00');
+        $donation = self::someDonation();
+
+        $donation->requestRefund($scope, $refundDate, 'SF user', $isPledger);
+
+        $this->assertSame([
+            "2025-01-02T03:04:05+00:00: {$expectedLogEntry}",
+        ], $donation->refundLog);
+    }
+
+    /**
+     * @return list<array{0: RefundScope, 1: bool, 2: string}>
+     */
+    public function refundLogProvider(): array
+    {
+        return [
+            [RefundScope::full, false, 'Standard full Refund, initiated by SF user'],
+            [RefundScope::full, true, 'Pledger Refund, initiated by SF user'],
+            [RefundScope::tip, true, 'Tip Refund, initiated by SF user'],
+        ];
     }
 
     /**

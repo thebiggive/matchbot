@@ -32,6 +32,7 @@ use function bccomp;
 use function sprintf;
 
 #[ORM\UniqueConstraint(fields: ['mandateSequenceNumber', 'mandate'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_DONATION_REFUND_REQUEST_ID', fields: ['refundRequestId'])]
 #[ORM\Index(name: 'campaign_and_status', columns: ['campaign_id', 'donationStatus'])]
 #[ORM\Index(name: 'campaign_currency_status_amount', columns: ['campaign_id', 'currencyCode', 'donationStatus', 'amount'])]
 #[ORM\Index(name: 'date_and_status', columns: ['createdAt', 'donationStatus'])]
@@ -416,6 +417,21 @@ class Donation extends SalesforceWriteProxy
     private ?\DateTimeImmutable $refundedAt = null;
 
     /**
+     * Correlation ID for the current unresolved refund request; cleared when its outcome is confirmed.
+     * This is not a record of refunds that have happened.
+     */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?UuidInterface $refundRequestId = null;
+
+    /** The scope of the current unresolved refund request, not a record of completed refunds. */
+    #[ORM\Column(type: 'string', length: 10, enumType: RefundScope::class, nullable: true)]
+    private ?RefundScope $refundRequestScope = null;
+
+    /** When the current unresolved refund request was made; this is not the time a refund completed. */
+    #[ORM\Column(nullable: true, type: 'datetime_immutable')]
+    private ?DateTimeImmutable $refundRequestedAt = null;
+
+    /**
      * We only have permission to collect a preAuthorized donation on or after the given date. Intended to be used
      * with regular giving.
      *
@@ -462,6 +478,15 @@ class Donation extends SalesforceWriteProxy
 
     #[ORM\Column(nullable: true)]
     private(set) ?string $ryftPaymentSessionId = null;
+
+    /**
+     * Details of any refunds to the donor as requested by us from Salesforce. Note the actual refund will normally be
+     * issued up to a few seconds after the request.
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', nullable: false, options: ['default' => '[]'])]
+    private(set) array $refundLog = [];
 
     /**
      * @param string|null $billingPostcode
@@ -1544,6 +1569,49 @@ class Donation extends SalesforceWriteProxy
         $this->refundedAt = $refundDate;
     }
 
+    public function requestRefund(RefundScope $scope, DateTimeImmutable $requestedAt, string $sfUsername, bool $isPledger): UuidInterface
+    {
+        if ($this->refundRequestId !== null) {
+            throw new \LogicException('A refund request is already in progress');
+        }
+
+        $this->logRefund(refundDate: $requestedAt, sfUsername: $sfUsername, isPledger: $isPledger, refundScope: $scope);
+
+        $this->refundRequestId = Uuid::uuid4();
+        $this->refundRequestScope = $scope;
+        $this->refundRequestedAt = $requestedAt;
+
+        return $this->refundRequestId;
+    }
+
+    public function getRefundRequestId(): ?UuidInterface
+    {
+        return $this->refundRequestId;
+    }
+
+    public function getRefundRequestScope(): ?RefundScope
+    {
+        return $this->refundRequestScope;
+    }
+
+    public function getRefundRequestedAt(): ?DateTimeImmutable
+    {
+        return $this->refundRequestedAt;
+    }
+
+    public function completeRefundRequest(UuidInterface $refundRequestId): bool
+    {
+        if ($this->refundRequestId?->toString() !== $refundRequestId->toString()) {
+            return false;
+        }
+
+        $this->refundRequestId = null;
+        $this->refundRequestScope = null;
+        $this->refundRequestedAt = null;
+
+        return true;
+    }
+
     /**
      * Sets tip amount to zero and records the refund date. Refund amount must match tip amount.
      */
@@ -2281,5 +2349,24 @@ class Donation extends SalesforceWriteProxy
     private function maxReservationTime(): \DateTimeImmutable
     {
         return $this->getCreatedDateImmutable()->add(Donation::expiryInterval());
+    }
+
+    private function logRefund(\DateTimeImmutable $refundDate, string $sfUsername, bool $isPledger, RefundScope $refundScope): void
+    {
+        $isTip = match ($refundScope) {
+            RefundScope::full => false,
+            RefundScope::tip => true,
+        };
+
+        if ($isTip) {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Tip Refund, initiated by {$sfUsername}";
+        } elseif ($isPledger) {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Pledger Refund, initiated by {$sfUsername}";
+        } else {
+            $this->refundLog[] = "{$refundDate->format('c')}: " .
+                "Standard full Refund, initiated by {$sfUsername}";
+        }
     }
 }
