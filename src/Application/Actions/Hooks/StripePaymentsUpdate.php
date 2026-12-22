@@ -391,7 +391,6 @@ class StripePaymentsUpdate extends Stripe
             $amountRefunded > $donation->getAmountFractionalIncTip()
         );
 
-        $refundRequestId = $donation->getRefundRequestId();
         if ($isTipRefund) {
             $this->logger->info(sprintf(
                 'Setting donation %s tip amount to £0 based on charge ID %s',
@@ -401,12 +400,6 @@ class StripePaymentsUpdate extends Stripe
             $refundDate = DateTimeImmutable::createFromFormat('U', (string)$event->created);
             assert($refundDate instanceof DateTimeImmutable);
             $donation->setTipRefunded($refundDate, Money::fromPence($amountRefunded, Currency::fromIsoCode($charge->currency)));
-            if (
-                $refundRequestId !== null &&
-                $this->chargeContainsRefundRequest($charge, $refundRequestId->toString())
-            ) {
-                $donation->completeRefundRequest($refundRequestId);
-            }
         } elseif ($isFullRefund) {
             $this->logger->info(sprintf(
                 'Marking donation %s refunded based on charge ID %s',
@@ -513,17 +506,17 @@ class StripePaymentsUpdate extends Stripe
         $log = Environment::current()->isProduction() ? new NullLogger() : $this->logger;
 
         $log->info('Checking if charge Contains Refund Request: charge data: ' . $charge->toJSON() . ", \$refundRequestId: " . $refundRequestId);
-        if ($this->refundsContainRequest($charge, $refundRequestId)) {
+        if ($this->refundsContainRequest($charge->refunds->data ?? [], $refundRequestId)) {
             return true;
         }
 
         $log->info(sprintf(
-            'No matching refund request found in charge webhook %s; retrieving charge from Stripe',
+            'No matching refund request found in charge webhook %s; retrieving refunds from Stripe',
             $charge->id,
         ));
-        $retrievedCharge = $this->stripeClient->retrieveCharge($charge->id);
-        if ($this->refundsContainRequest($retrievedCharge, $refundRequestId)) {
-            $log->info('Found matching refund request in retrieved charge ' . $retrievedCharge->toJSON());
+        $refunds = $this->stripeClient->retrieveRefundsForCharge($charge->id);
+        if ($this->refundsContainRequest($refunds, $refundRequestId)) {
+            $log->info('Found matching refund request in refunds retrieved from Stripe');
             return true;
         }
 
@@ -531,9 +524,12 @@ class StripePaymentsUpdate extends Stripe
         return false;
     }
 
-    private function refundsContainRequest(Charge $charge, string $refundRequestId): bool
+    /**
+     * @param iterable<StripeRefund> $refunds
+     */
+    private function refundsContainRequest(iterable $refunds, string $refundRequestId): bool
     {
-        foreach ($charge->refunds->data ?? [] as $refund) {
+        foreach ($refunds as $refund) {
             $metadata = $refund->metadata ?? null;
             if ($metadata !== null && ($metadata['matchbotRefundRequestId'] ?? null) === $refundRequestId) {
                 return true;
